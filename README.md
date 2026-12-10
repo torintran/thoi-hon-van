@@ -5,12 +5,13 @@
 **Diệt sạch AI-slop, khử văn dịch và cá nhân hóa giọng văn (Voice Clone) thuần Việt — giúp bài viết đọc lên có hồn như người thật viết.**
 
 [![PyPI](https://img.shields.io/pypi/v/thoi-hon-van.svg)](https://pypi.org/project/thoi-hon-van/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/torintran/thoi-hon-van/actions/workflows/ci.yml/badge.svg)](https://github.com/torintran/thoi-hon-van/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/torintran/thoi-hon-van/blob/main/LICENSE)
 [![Agent Skills](https://img.shields.io/badge/Agent%20Skills-Claude%20%7C%20Cursor%20%7C%20Antigravity%20%7C%20Codex-10b981.svg)](#1-dùng-ngay-trong-ai-agent-không-cần-python-không-cần-voice-clone)
 [![Zero Dependencies](https://img.shields.io/badge/Python%20CLI-Zero%20Dependencies-f59e0b.svg)](#3-cli-thv--linter-offline--voice-clone-tự-động-tùy-chọn-cho-power-user)
 [![Language: Vietnamese](https://img.shields.io/badge/Tiếng%20Việt-Thuần%20Việt-ef4444.svg)](#trước--sau-khi-thổi-hồn-văn)
 
-[Cài nhanh 1 dòng](#-bắt-đầu-trong-10-giây) · [Prompt cho ChatGPT/Claude Web](PROMPT.md) · [Voice Clone](#-cá-nhân-hóa-giọng-văn-voice-clone--5-preset-thuần-việt) · [CLI & Linter](#3-cli-thv--linter-offline--voice-clone-tự-động-tùy-chọn-cho-power-user) · [Đóng góp](CONTRIBUTING.md)
+[Cài nhanh 1 dòng](#-bắt-đầu-trong-10-giây) · [Prompt cho ChatGPT/Claude Web](https://github.com/torintran/thoi-hon-van/blob/main/PROMPT.md) · [Voice Clone](#-cá-nhân-hóa-giọng-văn-voice-clone--5-preset-thuần-việt) · [CLI & Linter](#3-cli-thv--linter-offline--voice-clone-tự-động-tùy-chọn-cho-power-user) · [Đóng góp](https://github.com/torintran/thoi-hon-van/blob/main/CONTRIBUTING.md)
 
 </div>
 
@@ -53,7 +54,7 @@ npx skills add torintran/thoi-hon-van
 
 ### 2. Dùng trên ChatGPT / Claude / Gemini Web *(Không cần IDE, Không cần Terminal)*
 
-Mở file [**PROMPT.md**](PROMPT.md), bấm copy toàn bộ prompt và dán vào **Custom Instructions** (ChatGPT), **Project Instructions** (Claude) hoặc **Gemini Gem**. Dán bài nháp vào là dùng được ngay.
+Mở file [**PROMPT.md**](https://github.com/torintran/thoi-hon-van/blob/main/PROMPT.md), bấm copy toàn bộ prompt và dán vào **Custom Instructions** (ChatGPT), **Project Instructions** (Claude) hoặc **Gemini Gem**. Dán bài nháp vào là dùng được ngay.
 
 ---
 
@@ -75,14 +76,15 @@ pip install -e .
 ```
 
 ```bash
-# Soi AI-slop & văn dịch tức thì (chạy offline 100%)
-thv lint examples/sample_ai_slop.md
+# Soi AI-slop & văn dịch tức thì (chạy offline 100%; thử với examples/sample_ai_slop.md nếu đã clone repo)
+thv lint bai-nhap.md
 
-# Xem 5 preset giọng văn thuần Việt
+# Xem 5 preset giọng văn thuần Việt tích hợp sẵn
 thv voice list
 
 # Voice Clone: trích xuất Voice Profile từ các bài viết mẫu của chính bạn
-thv voice extract --name giong-cua-toi examples/sample_author_posts
+# (lưu tự động tại ~/.thoi-hon-van/voices/ khi cài qua PyPI, hoặc voices/custom/ khi chạy trong repo)
+thv voice extract --name giong-cua-toi ./bai-mau-cua-toi/
 
 # Thiết lập API key trước khi dùng `thv rewrite` với Cloud LLM (bỏ qua nếu dùng Ollama local)
 # PowerShell:
@@ -91,11 +93,11 @@ $env:GEMINI_API_KEY="your-api-key"   # hoặc OPENAI_API_KEY / ANTHROPIC_API_KEY
 export GEMINI_API_KEY="your-api-key" # hoặc OPENAI_API_KEY / ANTHROPIC_API_KEY
 
 # Thổi hồn bài nháp qua Gemini / OpenAI / Claude / Ollama (mặc định --voice tu-nhien-toi-gian; tự phản biện 2 lượt + kiểm tra dữ kiện)
-thv rewrite examples/sample_ai_slop.md --provider gemini --show-report
-thv rewrite examples/sample_ai_slop.md --voice blog-tam-su --provider gemini --show-report
-thv rewrite examples/sample_ai_slop.md --voice giong-cua-toi --provider ollama --model qwen2.5:7b
+thv rewrite bai-nhap.md --provider gemini --show-report
+thv rewrite bai-nhap.md --voice blog-tam-su --provider gemini --show-report
+thv rewrite bai-nhap.md --voice giong-cua-toi --provider ollama --model qwen2.5:7b
 
-# Kiểm tra bảo toàn số liệu, ngày tháng, URL, code giữa 2 bản (thay bằng 2 file thực tế của bạn)
+# Kiểm tra bảo toàn số liệu, ngày tháng, URL, code giữa 2 bản
 thv check-facts ban-goc.md ban-moi.md
 ```
 
@@ -107,10 +109,10 @@ Mọi skill đều chạy **100% độc lập không cần Python**:
 
 | Skill | Vai trò | Khi nào dùng |
 |---|---|---|
-| [`thoi-hon-van`](skills/thoi-hon-van/SKILL.md) | Biên tập 4 bước diệt AI-slop, khử văn dịch, tích hợp sẵn 5 giọng thuần Việt | Muốn thổi hồn bài viết nhanh ngay lập tức |
-| [`voice-clone-vi`](skills/voice-clone-vi/SKILL.md) | Phân tích 2–10 bài mẫu để rút trích **Voice DNA** cá nhân | Muốn AI viết y hệt giọng blog / Facebook của chính mình |
-| [`khu-van-dich`](skills/khu-van-dich/SKILL.md) | Đặc trị lỗi dịch máy, danh từ hóa, bị động kiểu tiếng Anh | Khi dịch bài nước ngoài hoặc bản nháp nghe bị "Tây hóa" |
-| [`kiem-dinh-van`](skills/kiem-dinh-van/SKILL.md) | Chấm điểm AI-slop (0–100), soi nhịp câu & kiểm tra bảo toàn dữ kiện | Muốn soi lỗi trước khi đăng hoặc nghiệm thu bài biên tập |
+| [`thoi-hon-van`](https://github.com/torintran/thoi-hon-van/blob/main/skills/thoi-hon-van/SKILL.md) | Biên tập 4 bước diệt AI-slop, khử văn dịch, tích hợp sẵn 5 giọng thuần Việt | Muốn thổi hồn bài viết nhanh ngay lập tức |
+| [`voice-clone-vi`](https://github.com/torintran/thoi-hon-van/blob/main/skills/voice-clone-vi/SKILL.md) | Phân tích 2–10 bài mẫu để rút trích **Voice DNA** cá nhân | Muốn AI viết y hệt giọng blog / Facebook của chính mình |
+| [`khu-van-dich`](https://github.com/torintran/thoi-hon-van/blob/main/skills/khu-van-dich/SKILL.md) | Đặc trị lỗi dịch máy, danh từ hóa, bị động kiểu tiếng Anh | Khi dịch bài nước ngoài hoặc bản nháp nghe bị "Tây hóa" |
+| [`kiem-dinh-van`](https://github.com/torintran/thoi-hon-van/blob/main/skills/kiem-dinh-van/SKILL.md) | Chấm điểm AI-slop (0–100), soi nhịp câu & kiểm tra bảo toàn dữ kiện | Muốn soi lỗi trước khi đăng hoặc nghiệm thu bài biên tập |
 
 ---
 
@@ -165,6 +167,6 @@ Dự án học hỏi và phát triển tiếp từ những công trình mã ngu�
 
 ## Đóng góp & Giấy phép
 
-Mọi đóng góp về mẫu AI-slop mới, preset giọng vùng miền/ngành nghề hay cải tiến linter đều rất được hoan nghênh — xem [CONTRIBUTING.md](CONTRIBUTING.md).
+Mọi đóng góp về mẫu AI-slop mới, preset giọng vùng miền/ngành nghề hay cải tiến linter đều rất được hoan nghênh — xem [CONTRIBUTING.md](https://github.com/torintran/thoi-hon-van/blob/main/CONTRIBUTING.md).
 
-Phát hành theo giấy phép [MIT](LICENSE).
+Phát hành theo giấy phép [MIT](https://github.com/torintran/thoi-hon-van/blob/main/LICENSE).
