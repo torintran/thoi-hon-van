@@ -1,0 +1,20 @@
+{
+  "name": "thoi-hon-van",
+  "displayName": "Thổi Hồn Văn",
+  "description": "Bộ Agent Skills thuần Việt diệt AI-slop, khử văn dịch (translationese), kiểm định bảo toàn dữ kiện và cá nhân hóa giọng văn (Voice Clone) cho người viết tiếng Việt.",
+  "version": "0.1.1",
+  "author": {
+    "name": "torintran",
+    "url": "https://github.com/torintran"
+  },
+  "homepage": "https://github.com/torintran/thoi-hon-van",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/torintran/thoi-hon-van"
+  },
+  "suggestedPrompts": [
+    "Thổi hồn đoạn bản nháp này cho thuần Việt, bỏ hết mùi AI-slop nhưng giữ nguyên số liệu gốc",
+    "Phân tích 2 bài viết cũ này của mình bằng voice-clone-vi để trích xuất Voice DNA cá nhân",
+    "Kiểm định bài viết này xem còn dấu hiệu AI-slop hay lỗi văn dịch nào không"
+  ]
+}

@@ -48,7 +48,28 @@ npx skills add torintran/thoi-hon-van
 > - Muốn đổi màu giọng nhanh: *"Thổi hồn theo giọng tâm sự"* / *"giọng chuyên gia"* / *"giọng cà phê"* / *"giọng phân tích"*.
 > - Muốn bắt chước giọng cá nhân ngay tại chỗ: Dán kèm 1–2 đoạn văn cũ của bạn → *"Viết lại bài này theo đúng giọng của đoạn mẫu trên"*.
 
-*(Không dùng `npx`? Chỉ cần copy thư mục `skills/thoi-hon-van/` vào `.cursor/skills/`, `.claude/skills/` hoặc `.agent/skills/`.)*
+*(Cài nhanh trực tiếp từ PyPI — không cần Node.js hay `git clone`)*
+- **Antigravity (Cài trọn bộ Plugin 1 dòng — tự nhận đủ 4 skills ngay ở turn kế tiếp):**
+  ```bash
+  # Cách 1: Chạy 1 dòng bằng uvx (không cần cài gói vĩnh viễn)
+  uvx --from thoi-hon-van thv install-skill antigravity
+
+  # Cách 2: Cài qua pip rồi cài Plugin cho Antigravity (hoặc claude / cursor / codex)
+  pip install thoi-hon-van
+  thv install-skill antigravity
+  # Chỉ cài lẻ 1 skill vào workspace hiện tại (.agents/skills/):
+  thv install-skill antigravity --workspace --skill thoi-hon-van
+  ```
+- **Hoặc cài bằng `git clone` (không cần Python):**
+  ```powershell
+  # Windows PowerShell
+  git clone https://github.com/torintran/thoi-hon-van.git "$HOME\.gemini\config\plugins\thoi-hon-van"
+  ```
+  ```bash
+  # macOS / Linux
+  git clone https://github.com/torintran/thoi-hon-van.git ~/.gemini/config/plugins/thoi-hon-van
+  ```
+- **Cursor / Claude Code (từ PyPI hoặc copy thủ công):** `thv install-skill cursor` / `thv install-skill claude` (thêm `--workspace` để cài cục bộ), hoặc copy `skills/thoi-hon-van/` vào `.cursor/skills/` / `.claude/skills/`.
 
 ---
 
@@ -138,6 +159,7 @@ Thay vì chỉ mô tả chung chung *"viết tự nhiên hơn"*, **Thổi Hồn 
 
 ```text
 thoi-hon-van/
+├── plugin.json                # Manifest chuẩn Antigravity Plugin (nhận trọn bộ 4 skills tự động)
 ├── PROMPT.md                  # Prompt 1-click Copy-Paste cho ChatGPT / Claude / Gemini Web
 ├── skills/                    # Bộ 4 Agent Skills chuẩn (chạy độc lập 100%, không cần Python)
 │   ├── thoi-hon-van/          # Skill chính + danh mục 30+ dấu hiệu AI-slop tiếng Việt

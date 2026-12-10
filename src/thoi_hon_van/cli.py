@@ -10,6 +10,7 @@ from pathlib import Path
 
 from thoi_hon_van import __version__
 from thoi_hon_van.facts import check_facts, format_fact_report
+from thoi_hon_van.installer import AVAILABLE_SKILLS, SUPPORTED_TARGETS, install_skills
 from thoi_hon_van.linter import format_lint_report, lint_text
 from thoi_hon_van.llm import LLMClient
 from thoi_hon_van.rewriter import rewrite_text
@@ -185,6 +186,27 @@ def _cmd_rewrite(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_install_skill(args: argparse.Namespace) -> int:
+    dest = Path(args.dest) if args.dest else None
+    result = install_skills(
+        args.target,
+        workspace=args.workspace,
+        skills=args.skill or None,
+        dest=dest,
+    )
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+
+    mode_label = "Antigravity Plugin (trọn bộ)" if result["mode"] == "plugin" else "Agent Skills"
+    print(f"[OK] Đã cài {mode_label} cho '{result['target']}'!")
+    print(f"  - Thư mục : {result['destination']}")
+    print(f"  - Skills  : {', '.join(result['skills'])} ({result['file_count']} files)")
+    if result["target"] == "antigravity" and result["mode"] == "plugin":
+        print("  - Antigravity sẽ tự nhận Plugin & 4 skills ngay ở turn tiếp theo (không cần restart).")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="thv",
@@ -247,6 +269,31 @@ def build_parser() -> argparse.ArgumentParser:
     p_rw.add_argument("--show-report", action="store_true", help="In báo cáo điểm AI-slop trước/sau và fact-check ra stderr.")
     p_rw.add_argument("--show-diff", action="store_true", help="In diff so sánh bản gốc và bản mới ra stderr.")
     p_rw.set_defaults(func=_cmd_rewrite)
+
+    # install-skill
+    p_inst = sub.add_parser(
+        "install-skill",
+        help="Cài nhanh Agent Skills / Antigravity Plugin trực tiếp từ gói PyPI (không cần git clone hay npx).",
+    )
+    p_inst.add_argument(
+        "target",
+        choices=list(SUPPORTED_TARGETS),
+        help="Agent client đích: antigravity | claude | cursor | codex.",
+    )
+    p_inst.add_argument(
+        "--skill",
+        action="append",
+        choices=list(AVAILABLE_SKILLS),
+        help="Chỉ cài 1 hoặc vài skill cụ thể (mặc định cài đủ 4 skills; bỏ trống với antigravity sẽ cài dạng Plugin).",
+    )
+    p_inst.add_argument(
+        "--workspace",
+        action="store_true",
+        help="Cài vào thư mục workspace hiện tại (.agents/skills, .claude/skills, .cursor/skills) thay vì global.",
+    )
+    p_inst.add_argument("--dest", default=None, help="Thư mục đích tùy chỉnh (ghi đè đường dẫn mặc định).")
+    p_inst.add_argument("--json", action="store_true", help="Xuất kết quả dạng JSON.")
+    p_inst.set_defaults(func=_cmd_install_skill)
 
     return parser
 

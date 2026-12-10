@@ -43,6 +43,8 @@ jobs:
           thv --version
           thv voice list
           thv voice show tu-nhien-toi-gian > /dev/null
+          thv install-skill antigravity --dest /tmp/thv-smoke-skills --json > /dev/null
+          test -f /tmp/thv-smoke-skills/thoi-hon-van/SKILL.md
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:

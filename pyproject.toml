@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "thoi-hon-van"
-version = "0.1.0"
+version = "0.1.1"
 description = "Thổi hồn văn thuần Việt: Bộ Agent Skills, Linter diệt AI-slop và CLI cá nhân hóa giọng văn (Voice Clone) cho người viết tiếng Việt."
 readme = "README.md"
 license = { text = "MIT" }
@@ -40,3 +40,4 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "thoi_hon_van.presets" = ["*.json"]
+"thoi_hon_van.bundled_skills" = ["plugin.json", "skills/*/SKILL.md", "skills/*/references/*.md"]
