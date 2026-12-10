@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 URL_RE = re.compile(r"https?://[^\s)\]>\"']+")
@@ -35,6 +35,8 @@ class FactCheckResult:
     missing_numbers: list[str]
     missing_code_tokens: list[str]
     added_numbers: list[str]
+    missing_names: list[str] = field(default_factory=list)
+    added_names: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -116,6 +118,44 @@ def _extract_numbers(text_without_dates: str) -> set[str]:
     return {_normalize_number(m.group(0)) for m in NUMBER_UNIT_RE.finditer(cleaned)}
 
 
+# Chỗ trống để tác giả tự điền, ví dụ "[Thêm: ví dụ thật của bạn]", không phải dữ kiện.
+PLACEHOLDER_RE = re.compile(r"\[(?:Thêm|Them|TODO)[^\]]*\]", re.IGNORECASE)
+_NAME_WORD_RE = re.compile(r"[A-Za-zÀ-ỹ0-9]+(?:[-'.][A-Za-zÀ-ỹ0-9]+)*")
+_SENTENCE_BREAK_RE = re.compile(r"[.!?:;\n…]\s*$")
+
+
+def _extract_names(text: str) -> set[str]:
+    """Trích tên riêng: chuỗi từ viết hoa nằm giữa câu (không tính từ đầu câu vốn luôn viết hoa)."""
+    cleaned = FENCED_CODE_RE.sub(" ", text)
+    cleaned = INLINE_CODE_RE.sub(" ", cleaned)
+    cleaned = URL_RE.sub(" ", cleaned)
+    cleaned = PLACEHOLDER_RE.sub(". ", cleaned)
+    names: set[str] = set()
+    current: list[str] = []
+    prev_end = 0
+    for match in _NAME_WORD_RE.finditer(cleaned):
+        word = match.group(0)
+        before = cleaned[: match.start()]
+        stripped = before.rstrip()
+        at_sentence_start = (
+            not stripped
+            or bool(_SENTENCE_BREAK_RE.search(before))
+            or stripped.endswith(("-", "*", "#", ">", "\"", "“", "(", "[", "|"))
+        )
+        is_cap = word[:1].isupper()
+        joins_previous = bool(current) and cleaned[prev_end : match.start()] in (" ", "")
+        if is_cap and not at_sentence_start and (not current or joins_previous):
+            current.append(word)
+        else:
+            if current:
+                names.add(" ".join(current))
+            current = [word] if is_cap and not at_sentence_start else []
+        prev_end = match.end()
+    if current:
+        names.add(" ".join(current))
+    return {n for n in names if len(n) >= 2}
+
+
 def check_facts(original: str, rewritten: str) -> FactCheckResult:
     """So sánh các thực thể quan trọng giữa bản gốc và bản viết lại."""
     orig_norm = _normalize_text(original)
@@ -138,7 +178,13 @@ def check_facts(original: str, rewritten: str) -> FactCheckResult:
     missing_numbers = sorted(orig_nums - new_nums)
     added_numbers = sorted(new_nums - orig_nums)
 
-    passed = not (missing_urls or missing_dates or missing_code or missing_numbers)
+    new_lower = new_norm.lower()
+    orig_lower = orig_norm.lower()
+    missing_names = sorted(n for n in _extract_names(orig_norm) if n.lower() not in new_lower)
+    added_names = sorted(n for n in _extract_names(new_norm) if n.lower() not in orig_lower)
+
+    # Số liệu mới xuất hiện cũng tính là trượt: đó là dấu hiệu bịa dữ kiện điển hình khi "thổi hồn".
+    passed = not (missing_urls or missing_dates or missing_code or missing_numbers or added_numbers or missing_names)
     return FactCheckResult(
         passed=passed,
         missing_urls=missing_urls,
@@ -146,6 +192,8 @@ def check_facts(original: str, rewritten: str) -> FactCheckResult:
         missing_numbers=missing_numbers,
         missing_code_tokens=missing_code,
         added_numbers=added_numbers,
+        missing_names=missing_names,
+        added_names=added_names,
     )
 
 
@@ -161,6 +209,10 @@ def format_fact_report(result: FactCheckResult) -> str:
         lines.append(f"  - Thiếu code/lệnh: {', '.join(result.missing_code_tokens)}")
     if result.missing_numbers:
         lines.append(f"  - Thiếu số liệu: {', '.join(result.missing_numbers)}")
+    if result.missing_names:
+        lines.append(f"  - Thiếu tên riêng: {', '.join(result.missing_names)}")
     if result.added_numbers:
-        lines.append(f"  - Số liệu mới xuất hiện (cần xem lại): {', '.join(result.added_numbers)}")
+        lines.append(f"  - Số liệu mới xuất hiện (có thể là bịa, cần xem lại): {', '.join(result.added_numbers)}")
+    if result.added_names:
+        lines.append(f"  - Tên riêng mới xuất hiện (cần xem lại): {', '.join(result.added_names)}")
     return "\n".join(lines)

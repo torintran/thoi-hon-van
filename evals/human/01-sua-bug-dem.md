@@ -1,0 +1,1 @@
+Hôm qua mình thức tới 2 giờ sáng để sửa con bug đó. Mình không chỉ mệt mà còn cáu. Sáng ra uống ly cà phê đen, đọc lại log thì thấy lỗi nằm ở đúng một dấu phẩy. Thật ra cũng buồn cười. Đội mình đã thử ba cách, cách thứ ba mới chạy.

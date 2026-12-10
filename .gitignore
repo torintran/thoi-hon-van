@@ -16,3 +16,6 @@ Thumbs.db
 voices/custom/*.json
 voices/custom/*.md
 !voices/custom/.gitkeep
+
+# Local workspace agent skill installs
+.claude/

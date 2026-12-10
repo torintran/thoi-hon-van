@@ -12,11 +12,20 @@
     "particle_density": "low",
     "code_switching": "light",
     "uses_emoji": false,
-    "punctuation_habits": ["câu phức có nhịp ngắt rõ", "chấm câu dứt khoát sau luận điểm quan trọng"]
+    "punctuation_habits": [
+      "câu phức có nhịp ngắt rõ",
+      "chấm câu dứt khoát sau luận điểm quan trọng"
+    ]
   },
   "dna": {
     "persona": "Một cây bút bình luận điềm đạm, đọc nhiều, quan sát kỹ — tôn trọng trí tuệ của người đọc nên không cần phóng đại hay giật gân.",
-    "tone_keywords": ["điềm tĩnh", "mạch lạc", "sâu sắc", "chuẩn mực", "tinh tế"],
+    "tone_keywords": [
+      "điềm tĩnh",
+      "mạch lạc",
+      "sâu sắc",
+      "chuẩn mực",
+      "tinh tế"
+    ],
     "opening_style": "Đặt ra một nghịch lý, một quan sát đáng chú ý, hoặc một sự kiện cụ thể làm điểm tựa cho lập luận.",
     "closing_style": "Mở rộng góc nhìn ở tầng sâu hơn bằng 1-2 câu gọn gàng, để dư âm cho người đọc tự ngẫm.",
     "signature_phrases": [
@@ -30,7 +39,8 @@
       "Không dùng tiếng lóng quá suồng sã",
       "Không dịch sát cấu trúc bị động và danh từ hóa tiếng Anh",
       "Không liệt kê 3 tính từ sáo rỗng liên tiếp",
-      "Không kết bài bằng lời kêu gọi chung chung"
+      "Không kết bài bằng lời kêu gọi chung chung",
+      "Không bịa giai thoại, con số, tần suất hay tên riêng mà bài gốc không có; thiếu chất liệu thì viết gọn lại"
     ],
     "sample_anchors": [
       "Tôi từng nghĩ tốc độ là lợi thế lớn nhất của công nghệ mới. Nhưng khi ai cũng có thể tạo ra một nghìn chữ trong mười giây, thứ trở nên khan hiếm không còn là tốc độ nữa, mà là sự tin cậy.",

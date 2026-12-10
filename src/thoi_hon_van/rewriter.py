@@ -22,8 +22,21 @@ QUY TẮC BẮT BUỘC:
    - Định dạng kiểu ChatGPT: hạn chế tối đa gạch ngang dài (—), chuyển các danh sách in đậm hàng loạt thành đoạn văn mượt mà nếu phù hợp.
    - Tàn dư chatbot: không bao giờ thêm "Chắc chắn rồi", "Dưới đây là...", "Hy vọng hữu ích...".
 3. Tạo nhịp điệu người thật (burstiness): xen kẽ câu ngắn dứt khoát (5-10 từ) với câu dài giải thích ý.
-4. CHỈ xuất ra văn bản đã biên tập hoàn chỉnh, không giải thích, không mở đầu/kết thúc kiểu trợ lý.
+4. Không để văn rỗng: cắt câu khuyên chung chung không mang thông tin, bỏ chuỗi từ nối khuôn mẫu ("Ngoài ra", "Bên cạnh đó", "Điều này góp phần...").
+5. KHÔNG BỊA CHẤT LIỆU: không tự chế giai thoại ngôi thứ nhất, con số, tần suất, tên người/sản phẩm hay trích dẫn mà bản gốc không có. Thiếu chất liệu thì viết gọn lại cho thật, không lấp bằng chi tiết tự chế.
+6. Không thay một từ sáo bằng một từ sáo khác; viết lại cả câu theo cách người Việt nói thật.
+7. CHỈ xuất ra văn bản đã biên tập hoàn chỉnh, không giải thích, không mở đầu/kết thúc kiểu trợ lý.
 """
+
+# Chỉ bật khi người dùng muốn được đánh dấu chỗ cần chất liệu thật (cờ --placeholders).
+PLACEHOLDER_MODE_PROMPT = """CHẾ ĐỘ ĐÁNH DẤU CHỖ THIẾU (người dùng đã bật): ở những chỗ bài cần một ví dụ, con số hay trải nghiệm thật mà bản gốc không có, chèn [Thêm: gợi ý ngắn về chất liệu cần điền], tối đa 3 chỗ cho cả bài. Đây là chỗ để tác giả tự điền, KHÔNG được tự điền thay."""
+
+CRITIC_INSTRUCTIONS = """Đọc bản nháp như một biên tập viên khó tính rồi sửa thành bản cuối:
+- Tìm 3 câu nghe giả nhất (giọng máy, sáo, chung chung, đọc to thấy sượng) và viết lại đúng các câu đó.
+- Xóa câu nào bỏ đi mà người đọc không mất thông tin.
+- So với BẢN GỐC: chi tiết nào bản nháp có mà bản gốc không có (giai thoại, con số, tần suất, tên, trích dẫn) thì xóa.
+- Khôi phục mọi dữ kiện gốc bị thiếu và giữ đúng mức độ khẳng định gốc.
+- Giữ đúng Voice Profile. Chỉ trả về bản cuối cùng."""
 
 
 @dataclass
@@ -53,11 +66,14 @@ def rewrite_text(
     llm: LLMClient,
     two_pass: bool = True,
     temperature: float = 0.7,
+    placeholders: bool = False,
 ) -> RewriteResult:
     """Chạy pipeline Thổi Hồn Văn (1 hoặc 2 lượt) có kiểm định AI-slop & bảo toàn dữ kiện."""
     before_report = lint_text(text)
     voice_instructions = compile_voice_prompt(voice_profile)
     system_prompt = f"{CORE_EDITOR_PROMPT}\n\n{voice_instructions}"
+    if placeholders:
+        system_prompt += f"\n\n{PLACEHOLDER_MODE_PROMPT}"
 
     audit_summary = _summarize_findings(before_report)
     user_prompt_pass1 = (
@@ -72,8 +88,9 @@ def rewrite_text(
     after_report = lint_text(draft)
     fact_result = check_facts(text, draft)
 
-    # Lượt 2: Chỉ chạy khi bật two_pass và bản nháp vẫn còn vết AI-slop hoặc rơi rớt dữ kiện
-    if two_pass and (after_report.ai_slop_score > 15 or not fact_result.passed):
+    # Lượt 2: tự phản biện như người đọc khó tính. Luôn chạy khi bật two_pass, vì bản nháp
+    # có điểm linter thấp vẫn có thể rỗng, sượng hoặc chứa chi tiết bịa mà regex không thấy.
+    if two_pass:
         issues: list[str] = []
         if after_report.ai_slop_score > 15:
             issues.append(
@@ -89,10 +106,18 @@ def rewrite_text(
                 issues.append(f"Bị thiếu URL gốc: {', '.join(fact_result.missing_urls)}")
             if fact_result.missing_code_tokens:
                 issues.append(f"Bị thiếu code/lệnh gốc: {', '.join(fact_result.missing_code_tokens)}")
+            if fact_result.missing_names:
+                issues.append(f"Bị thiếu tên riêng gốc: {', '.join(fact_result.missing_names)}")
+            if fact_result.added_numbers:
+                issues.append(f"Số liệu KHÔNG có trong bản gốc (nghi bịa, phải xóa): {', '.join(fact_result.added_numbers)}")
+        if fact_result.added_names:
+            issues.append(f"Tên riêng không có trong bản gốc (kiểm tra, nếu bịa thì xóa): {', '.join(fact_result.added_names)}")
+        if not issues:
+            issues.append("Linter không bắt lỗi rõ ràng nào, hãy tự soi kỹ theo hướng dẫn.")
 
         polish_prompt = (
-            "Hãy tự phản biện và tinh chỉnh bản nháp dưới đây để khắc phục triệt để các điểm còn sót, "
-            "giữ đúng Voice Profile và chỉ trả về bản cuối cùng:\n\n"
+            CRITIC_INSTRUCTIONS
+            + "\n\nCác điểm máy kiểm tra đã phát hiện:\n"
             + "\n".join(issues)
             + f"\n\nBẢN GỐC ĐỂ ĐỐI CHIẾU DỮ KIỆN:\n---\n{text}\n---\n\n"
             + f"BẢN NHÁP LƯỢT 1 CẦN TINH CHỈNH:\n---\n{draft}\n---"

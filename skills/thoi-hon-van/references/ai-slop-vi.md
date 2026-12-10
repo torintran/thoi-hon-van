@@ -1,4 +1,4 @@
-# Danh mục 30+ dấu hiệu AI-Slop & Văn dịch tiếng Việt
+# Danh mục 40+ dấu hiệu AI-Slop & Văn dịch tiếng Việt
 
 Tài liệu tham chiếu này tổng hợp các dấu hiệu phổ biến nhất khiến một bài viết tiếng Việt bị "lộ" là do AI viết hoặc dịch máy, kèm cách sửa thuần Việt.
 
@@ -84,3 +84,28 @@ Xóa sạch các câu mở/kết kiểu trợ lý ảo:
 - *"Đây là một chủ đề rất thú vị!"*
 - *"Hy vọng bài viết này mang lại nhiều giá trị cho bạn!"*
 - *"Nếu bạn cần chỉnh sửa thêm, đừng ngần ngại cho tôi biết nhé!"*
+
+---
+
+## Nhóm 7: Văn rỗng — "sạch từ sáo" nhưng vẫn là AI
+
+Dấu hiệu khó thấy nhất. Không có cụm nào trong các nhóm trên, nhưng đọc vẫn biết là máy viết:
+
+- **Toàn lời khuyên chung chung**: *"Người viết cần xác định rõ đối tượng độc giả mục tiêu. Nội dung nên được tổ chức theo cấu trúc logic."* Câu nào cũng đúng, không câu nào có thông tin.
+- **Mở câu lặp khuôn**: *Ngoài ra, … Bên cạnh đó, … Điều này … Việc … Cuối cùng, …* nối tiếp nhau như liệt kê.
+- **Cụm khái quát vô chủ**: *góp phần nâng cao, mang tính chất, yếu tố quan trọng, đóng góp tích cực, có ý nghĩa to lớn*.
+- **Không có ai, không có gì cụ thể**: không con số, không tên, không ví dụ, không "mình đã thử và…".
+
+**Cách sửa**: Cắt câu không mang thông tin. Với mỗi luận điểm, hỏi *"ví dụ thật là gì?"*. Có trong bản gốc thì đưa lên. Không có thì viết gọn lại, **không bịa** (người dùng muốn thì đánh dấu `[Thêm: ví dụ của bạn về …]` để họ tự điền).
+
+---
+
+## Nhóm 8: Bịa chất liệu khi "thổi hồn" (lỗi của chính người biên tập)
+
+Khi được bảo "viết cho có hồn", AI rất hay tự chế:
+- Giai thoại ngôi thứ nhất: *"Hồi mới tập viết, mình hay áp lực…"* trong khi bản gốc không hề kể.
+- Tần suất, thời lượng: *"mỗi tuần", "suốt 3 năm nay"*.
+- Con số "cho thuyết phục": *"tăng gần gấp đôi"*.
+- Tên người, tên quán, trích dẫn "một người bạn từng nói".
+
+Mỗi chi tiết như vậy là **bịa đặt**, dù câu văn hay đến đâu. Văn có hồn nhờ chất liệu thật; thiếu thì hỏi người dùng hoặc để chỗ trống.

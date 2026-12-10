@@ -9,7 +9,11 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from thoi_hon_van.patterns import (
+    ADVICE_MARKER_RE,
     CATEGORY_LABELS,
+    CONCRETE_TIME_MARKERS,
+    FIRST_PERSON_RE,
+    GENERIC_CONNECTOR_OPENERS,
     READER_PRONOUN_GROUPS,
     RULES,
     SELF_PRONOUN_GROUPS,
@@ -105,6 +109,12 @@ class StyleMetrics:
     dominant_reader_pronoun: str
     self_pronoun_counts: dict[str, int] = field(default_factory=dict)
     reader_pronoun_counts: dict[str, int] = field(default_factory=dict)
+    # Tín hiệu "văn rỗng": tỷ lệ câu có chất liệu cụ thể, tỷ lệ câu khuyên chung, mở câu lặp khuôn
+    concrete_sentence_ratio: float = 0.0
+    advice_sentence_ratio: float = 0.0
+    connector_opener_count: int = 0
+    top_opener: str = ""
+    top_opener_count: int = 0
 
 
 @dataclass
@@ -275,6 +285,55 @@ def analyze_metrics(text: str) -> StyleMetrics:
     )
 
 
+_QUOTE_RE = re.compile(r"[“”\"«»]")
+_DIGIT_RE = re.compile(r"\d")
+
+
+def _has_mid_sentence_proper_noun(sentence: str) -> bool:
+    """Có từ viết hoa ở giữa câu (tên người, nơi chốn, sản phẩm) hay không."""
+    words = WORD_RE.findall(sentence)
+    for prev, word in zip(words, words[1:]):
+        if word[:1].isupper() and not word.isupper() or (len(word) >= 2 and word.isupper() and word.isalpha()):
+            return True
+    return False
+
+
+def _is_concrete_sentence(sentence: str) -> bool:
+    lower = sentence.lower()
+    if _DIGIT_RE.search(sentence) or _QUOTE_RE.search(sentence):
+        return True
+    if re.search(FIRST_PERSON_RE, lower):
+        return True
+    if any(marker in lower for marker in CONCRETE_TIME_MARKERS):
+        return True
+    return _has_mid_sentence_proper_noun(sentence)
+
+
+def _emptiness_signals(sentences: list[str]) -> dict[str, Any]:
+    n = len(sentences)
+    if n == 0:
+        return {"concrete": 0.0, "advice": 0.0, "connectors": 0, "top_opener": "", "top_opener_count": 0}
+    lowers = [s.lower().lstrip("\"“'([ ") for s in sentences]
+    concrete = sum(1 for s in sentences if _is_concrete_sentence(s)) / n
+    advice = sum(1 for s in lowers if re.search(ADVICE_MARKER_RE, s)) / n
+    connectors = sum(
+        1 for s in lowers if any(re.match(rf"{re.escape(c)}\b", s) for c in GENERIC_CONNECTOR_OPENERS)
+    )
+    openers: dict[str, int] = {}
+    for s in lowers:
+        first_two = " ".join(WORD_RE.findall(s)[:2])
+        if first_two:
+            openers[first_two] = openers.get(first_two, 0) + 1
+    top = max(openers, key=openers.get) if openers else ""
+    return {
+        "concrete": round(concrete, 2),
+        "advice": round(advice, 2),
+        "connectors": connectors,
+        "top_opener": top,
+        "top_opener_count": openers.get(top, 0),
+    }
+
+
 def lint_text(text: str) -> LintReport:
     """Chạy toàn bộ bộ quy tắc AI-slop + phân tích nhịp điệu trên văn bản tiếng Việt."""
     text = _normalize_text(text)
@@ -299,6 +358,41 @@ def lint_text(text: str) -> LintReport:
 
     metrics = analyze_metrics(text)
     rhythm_notes: list[str] = []
+
+    sentences = split_sentences(text)
+    signals = _emptiness_signals(sentences)
+    metrics.concrete_sentence_ratio = signals["concrete"]
+    metrics.advice_sentence_ratio = signals["advice"]
+    metrics.connector_opener_count = signals["connectors"]
+    metrics.top_opener = signals["top_opener"]
+    metrics.top_opener_count = signals["top_opener_count"]
+
+    # Văn rỗng: không có từ sáo nào vẫn lộ mùi máy vì thiếu chất liệu cụ thể
+    if metrics.sentence_count >= 5:
+        if metrics.concrete_sentence_ratio < 0.25:
+            score += 12
+            rhythm_notes.append(
+                f"Văn rỗng: chỉ {int(metrics.concrete_sentence_ratio * 100)}% câu có chi tiết cụ thể "
+                "(con số, tên, trải nghiệm, mốc thời gian). Cần ví dụ thật; nếu không có, "
+                "viết gọn lại thay vì bịa."
+            )
+        if metrics.advice_sentence_ratio >= 0.5:
+            score += 8
+            rhythm_notes.append(
+                f"{int(metrics.advice_sentence_ratio * 100)}% câu là lời khuyên chung (cần/nên/hãy/phải), "
+                "giọng lên lớp kiểu văn mẫu."
+            )
+        if metrics.connector_opener_count >= 3 and metrics.connector_opener_count / metrics.sentence_count >= 0.25:
+            score += 8
+            rhythm_notes.append(
+                f"{metrics.connector_opener_count} câu mở bằng từ nối khuôn mẫu (Ngoài ra, Bên cạnh đó, "
+                "Điều này, Cuối cùng...), đọc như bài liệt kê."
+            )
+        if metrics.top_opener_count >= 3 and metrics.top_opener_count / metrics.sentence_count >= 0.3:
+            score += 5
+            rhythm_notes.append(
+                f"{metrics.top_opener_count} câu cùng mở đầu bằng \"{metrics.top_opener}…\". Nên đổi cách vào câu."
+            )
 
     # Kiểm tra nhịp điệu phẳng lì (Low Burstiness) trên văn bản đủ dài
     if metrics.sentence_count >= 5:
@@ -374,6 +468,12 @@ def format_lint_report(report: LintReport) -> str:
     lines.append(
         f"Giọng & Từ   : Xưng hô ({m.dominant_self_pronoun} / {m.dominant_reader_pronoun}) | "
         f"Tiểu từ tình thái: {m.particle_density} | Xen tiếng Anh: {m.code_switching_level}"
+    )
+
+    lines.append(
+        f"Chất liệu    : {int(m.concrete_sentence_ratio * 100)}% câu có chi tiết cụ thể | "
+        f"{int(m.advice_sentence_ratio * 100)}% câu khuyên chung | "
+        f"{m.connector_opener_count} câu mở bằng từ nối khuôn mẫu"
     )
 
     if report.rhythm_notes:

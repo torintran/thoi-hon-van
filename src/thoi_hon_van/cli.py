@@ -149,6 +149,7 @@ def _cmd_rewrite(args: argparse.Namespace) -> int:
         llm=llm,
         two_pass=not args.fast,
         temperature=args.temperature,
+        placeholders=args.placeholders,
     )
 
     if args.out:
@@ -265,6 +266,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_rw.add_argument("--base-url", default=None, help="Custom base URL.")
     p_rw.add_argument("--temperature", type=float, default=0.7, help="Độ sáng tạo LLM (mặc định: 0.7).")
     p_rw.add_argument("--fast", action="store_true", help="Chỉ chạy 1 lượt (bỏ qua lượt tự phản biện).")
+    p_rw.add_argument(
+        "--placeholders",
+        action="store_true",
+        help="Đánh dấu [Thêm: …] ở chỗ bài cần ví dụ/trải nghiệm thật để bạn tự điền (mặc định: tắt, bài trả về đăng được ngay).",
+    )
     p_rw.add_argument("--out", "-o", default=None, help="Lưu bản đã thổi hồn ra file.")
     p_rw.add_argument("--show-report", action="store_true", help="In báo cáo điểm AI-slop trước/sau và fact-check ra stderr.")
     p_rw.add_argument("--show-diff", action="store_true", help="In diff so sánh bản gốc và bản mới ra stderr.")

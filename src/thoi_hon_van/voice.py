@@ -408,7 +408,10 @@ def compile_voice_prompt(profile: dict[str, Any]) -> str:
 
     anchors = dna.get("sample_anchors") or []
     if anchors:
-        parts.append("- ĐOẠN MẪU THẦN THÁI (học nhịp điệu và khẩu khí, không sao chép nội dung):")
+        parts.append(
+            "- ĐOẠN MẪU THẦN THÁI (chỉ học nhịp điệu và khẩu khí; KHÔNG chép câu chữ, "
+            "KHÔNG mượn câu chuyện trong đoạn mẫu sang bài mới):"
+        )
         for idx, anchor in enumerate(anchors, start=1):
             parts.append(f'  [{idx}] "{anchor}"')
 

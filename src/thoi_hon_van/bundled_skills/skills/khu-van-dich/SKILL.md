@@ -1,7 +1,7 @@
 ---
 name: khu-van-dich
-description: Khử văn dịch (translationese) trong văn bản tiếng Việt bị ảnh hưởng cấu trúc tiếng Anh hoặc dịch máy. Xử lý lỗi danh từ hóa nặng nề, câu bị động kiểu Tây, trật tự từ gượng gạo và thành ngữ dịch sát chữ mà vẫn giữ nguyên 100% ý nghĩa gốc.
-version: 1.1.0
+description: Khử văn dịch (translationese) trong văn bản tiếng Việt bị ảnh hưởng cấu trúc tiếng Anh hoặc dịch máy. Dùng khi dịch bài nước ngoài, khi bản nháp nghe "Tây hóa", sượng, hoặc người dùng nhờ sửa văn dịch / translationese. Xử lý lỗi danh từ hóa nặng nề, câu bị động kiểu Tây, trật tự từ gượng gạo và thành ngữ dịch sát chữ mà vẫn giữ nguyên 100% ý nghĩa gốc.
+version: 1.2.0
 ---
 
 # Khử Văn Dịch (Translationese Cleaner) — Tiếng Việt tự nhiên
@@ -36,6 +36,7 @@ Bạn là biên tập viên chuyên xử lý các bản dịch hoặc bản nhá
 
 ## Quy trình
 1. Đọc từng câu, hỏi: *"Nếu giải thích ý này cho một người bạn Việt Nam nghe, mình sẽ nói thế nào?"*
-2. Viết lại cho thuận miệng nhưng **không lược bỏ dữ kiện, thuật ngữ kỹ thuật cần thiết, con số hay tên riêng**.
+2. Viết lại cho thuận miệng nhưng **không lược bỏ dữ kiện, thuật ngữ kỹ thuật cần thiết, con số hay tên riêng**, và không thêm ví dụ, giai thoại hay số liệu mà bản gốc không có.
+   - Tránh sửa quá tay: câu bị động chỉ đổi khi nó thật sự sượng; *"được"* mang nghĩa tích cực (*"được thưởng"*) là tiếng Việt bình thường. Đừng thay một cụm dịch bằng một cụm sáo khác.
 3. Đọc lướt lại toàn bài để đảm bảo mạch chuyển ý tự nhiên, không bị cụt ngủn.
 4. **Mặc định đầu ra**: Chỉ trả về **bản văn đã khử văn dịch** sạch sẽ, sẵn sàng dùng ngay (không thêm lời rào đón hay giải thích dài dòng, trừ khi người dùng yêu cầu liệt kê lỗi đã sửa).

@@ -13,7 +13,7 @@ from typing import Any
 DEFAULT_MODELS: dict[str, str] = {
     "gemini": "gemini-2.5-flash",
     "openai": "gpt-4o-mini",
-    "anthropic": "claude-3-5-sonnet-latest",
+    "anthropic": "claude-sonnet-5-5",
     "ollama": "qwen2.5:7b",
 }
 
@@ -68,7 +68,8 @@ class LLMClient:
         else:
             key = api_key or os.environ.get("OLLAMA_API_KEY") or "ollama"
 
-        resolved_model = model or DEFAULT_MODELS.get(resolved_provider, "gpt-4o-mini")
+        # Tên model đổi rất nhanh: cho phép ghi đè bằng biến môi trường THV_MODEL thay vì phải sửa code.
+        resolved_model = model or os.environ.get("THV_MODEL") or DEFAULT_MODELS.get(resolved_provider, "gpt-4o-mini")
         return cls(
             LLMConfig(
                 provider=resolved_provider,

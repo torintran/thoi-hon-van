@@ -1,7 +1,7 @@
 ---
 name: voice-clone-vi
-description: Trích xuất "Voice DNA" (dấu vân tay giọng văn) từ 2-10 bài viết mẫu của chính tác giả tiếng Việt và lưu thành Voice Profile để tái sử dụng. Hoạt động độc lập 100% không cần Python. Dùng khi người dùng muốn nhân bản giọng văn cá nhân (voice clone) hoặc học phong cách viết blog của bản thân.
-version: 1.1.0
+description: Trích xuất "Voice DNA" (dấu vân tay giọng văn) từ 2-10 bài viết mẫu của chính tác giả tiếng Việt và lưu thành Voice Profile để tái sử dụng. Hoạt động độc lập 100% không cần Python. Dùng khi người dùng muốn nhân bản giọng văn cá nhân (voice clone), học phong cách viết blog của bản thân, hoặc "viết giống mình".
+version: 1.2.0
 ---
 
 # Voice Clone Tiếng Việt — Trích xuất Voice DNA (Zero-Setup)
@@ -71,3 +71,8 @@ Tự quan sát và ước lượng từ bài mẫu:
 
 ### Bước 4: Hiệu chỉnh nhanh (Calibration)
 Viết thử 1 đoạn 3–4 câu bằng Voice Profile vừa trích xuất để người dùng xác nhận *"đúng giọng mình chưa"* và tinh chỉnh nếu cần.
+
+## Khi dùng Voice Profile để viết
+- Học **nhịp, cách vào đề, thái độ** từ `sample_anchors`; **không chép lại câu chữ hay nội dung** của đoạn neo vào bài mới.
+- Bắt chước giọng không có nghĩa là mượn ký ức: không đem chuyện trong bài mẫu sang bài mới, không bịa thêm trải nghiệm "cho giống tác giả". Thiếu chất liệu thì viết gọn lại (tác giả muốn thì đánh dấu `[Thêm: …]` để tự điền).
+- `signature_phrases` chỉ dùng 0–2 lần mỗi bài, đúng chỗ tự nhiên.

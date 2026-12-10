@@ -1,7 +1,7 @@
 ---
 name: kiem-dinh-van
-description: "Kiểm định chất lượng văn bản tiếng Việt: chấm điểm AI-slop (0-100), soi lỗi văn dịch, đánh giá nhịp câu và kiểm tra bảo toàn dữ kiện giữa bản gốc và bản đã biên tập. Hoạt động độc lập 100% không cần Python."
-version: 1.1.0
+description: "Kiểm định chất lượng văn bản tiếng Việt: chấm điểm AI-slop (0-100), soi lỗi văn dịch, văn rỗng thiếu chất liệu, nhịp câu, và kiểm tra bảo toàn dữ kiện / phát hiện chi tiết bịa giữa bản gốc và bản đã biên tập. Dùng khi người dùng hỏi bài có giống AI viết không, nhờ soi lỗi, chấm điểm hoặc nghiệm thu bản biên tập. Không cần Python."
+version: 1.2.0
 ---
 
 # Kiểm Định Văn — Audit AI-Slop & Bảo Toàn Dữ Kiện (Zero-Setup)
@@ -17,6 +17,9 @@ Dùng kỹ năng này khi người dùng muốn **soi lỗi** một bài viết 
 - **Văn dịch (+6 đến +10 điểm/lỗi)**: Danh từ hóa nặng (*sự thực hiện của việc*), bị động kiểu Tây (*được thiết kế để mang lại*), dịch sát chữ (*đào sâu vào, thay đổi cuộc chơi, tạo ra tiếng vang, một cách liền mạch*).
 - **Định dạng ChatGPT & tàn dư chatbot (+5 đến +15 điểm/lỗi)**: Lạm dụng gạch ngang dài (`—`), emoji đầu dòng máy móc (`🚀`, `💡`, `✨`), danh sách `**Tiêu đề in đậm:**` hàng loạt, câu mở/kết kiểu trợ lý (*Chắc chắn rồi!, Dưới đây là..., Hy vọng hữu ích!*).
 - **Nhịp điệu phẳng lì (+5 đến +10 điểm)**: Câu dài đều tăm tắp thiếu câu ngắn 4–10 từ, hoặc nhảy đại từ xưng hô thiếu nhất quán (*mình / tôi / chúng ta*).
+- **Văn rỗng thiếu chất liệu (+8 đến +15 điểm)**: Dấu hiệu khó thấy nhất nhưng phổ biến nhất ở văn AI đời mới. Phần lớn câu là lời khuyên chung (*cần, nên, hãy, phải*), không có con số, tên, ví dụ hay trải nghiệm cụ thể nào; mở câu lặp khuôn (*Ngoài ra, Bên cạnh đó, Điều này, Việc…*); cụm khái quát (*góp phần nâng cao, yếu tố quan trọng, mang tính chất*). Một bài không có từ sáo nào vẫn có thể bị điểm cao ở mục này.
+
+> Lưu ý chống chấm oan: một cụm *"không chỉ… mà còn"* ngắn, một câu bị động, một dấu `—` không tự biến bài thành văn AI. Chấm theo **mật độ và sự lặp lại**, không theo một lần xuất hiện.
 
 ## Báo cáo kiểm định gồm 4 phần
 
@@ -32,3 +35,4 @@ Dùng kỹ năng này khi người dùng muốn **soi lỗi** một bài viết 
    - Có lạm dụng gạch ngang dài (`—`), in đậm đầu mục hay emoji máy móc không?
 4. **Đối chiếu bảo toàn dữ kiện** *(khi có cả bản gốc và bản sửa)*:
    - Kiểm tra đủ mọi con số, %, ngày tháng, tên riêng, URL, code/lệnh và mức độ khẳng định gốc.
+   - **Soi chi tiết bịa**: liệt kê mọi thứ bản sửa có mà bản gốc không có: giai thoại ngôi thứ nhất, tần suất (*mỗi tuần, 3 năm nay*), con số, tên người/sản phẩm, trích dẫn. Mỗi chi tiết như vậy là lỗi nghiêm trọng, trừ khi người dùng đã cung cấp.

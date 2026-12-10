@@ -29,6 +29,7 @@ Mỗi file Voice Profile (lưu ở `voices/presets/<id>.json` hoặc `voices/cus
 - **Bắt nhịp trước, bắt từ sau**: Đừng cố nhét 5 từ cửa miệng vào 1 đoạn ngắn — điều đó khiến văn bị giả trân. Hãy bắt đúng **độ dài câu, cách ngắt đoạn, cách vào đề và thái độ** trước.
 - **Nhất quán đại từ**: Nếu profile dùng `mình / bạn`, toàn bài phải giữ `mình / bạn`, không nhảy sang `chúng ta` hay `bạn đọc` một cách vô cớ.
 - **Giữ nguyên khoảng lặng**: Nếu tác giả hay viết đoạn ngắn 1–2 câu để tạo nhịp thở trên blog, hãy giữ đúng kiểu xuống dòng đó.
+- **Học giọng, không mượn ký ức**: `sample_anchors` để bắt nhịp và khẩu khí. Không chép câu chữ hay câu chuyện trong đó sang bài mới, không bịa trải nghiệm "cho giống tác giả".
 
 ## 3. Quy tắc bảo toàn dữ kiện (Fact-Preservation Guard)
 
@@ -39,3 +40,5 @@ Khi thổi hồn văn, các thành phần sau là **bất khả xâm phạm**:
 - Đường dẫn URL, tên lệnh CLI, tên hàm/biến trong backticks (`` `...` ``) và code block.
 - Trích dẫn trực tiếp trong ngoặc kép của nhân vật khác.
 - Quan hệ nhân quả và mức độ khẳng định gốc (không biến *"có thể giúp giảm"* thành *"chắc chắn loại bỏ hoàn toàn"*).
+
+Và chiều ngược lại cũng bất khả xâm phạm: **không thêm** giai thoại, con số, tần suất, tên riêng hay trích dẫn mà bản gốc và người dùng không cung cấp. Thiếu chất liệu thì viết gọn lại, không lấp bằng chi tiết tự chế.

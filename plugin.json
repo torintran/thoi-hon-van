@@ -2,7 +2,7 @@
   "name": "thoi-hon-van",
   "displayName": "Thổi Hồn Văn",
   "description": "Bộ Agent Skills thuần Việt diệt AI-slop, khử văn dịch (translationese), kiểm định bảo toàn dữ kiện và cá nhân hóa giọng văn (Voice Clone) cho người viết tiếng Việt.",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "author": {
     "name": "torintran",
     "url": "https://github.com/torintran"

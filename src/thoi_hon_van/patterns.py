@@ -99,13 +99,32 @@ RULES: tuple[PatternRule, ...] = (
         message="Từ vựng khuôn mẫu thường lặp trong văn bản AI.",
         suggestion="Thay bằng cách diễn đạt cụ thể, sát ngữ cảnh đời thường.",
     ),
+    PatternRule(
+        id="ai-generic-abstract",
+        category="ai_vocab",
+        severity="low",
+        weight=4,
+        pattern=r"\b(?:góp phần (?:nâng cao|thúc đẩy|cải thiện|tạo nên)|mang tính chất|yếu tố (?:quan trọng|quyết định|cốt lõi)|có ý nghĩa (?:to lớn|vô cùng quan trọng|đặc biệt quan trọng)|đóng góp tích cực|nâng cao chất lượng|đóng vai trò quan trọng)\b",
+        message="Cụm khái quát rỗng nghĩa, nói mà không chỉ ra được điều gì cụ thể.",
+        suggestion="Nói rõ cái gì tốt lên, tốt lên bao nhiêu, nhờ đâu; không có thì cắt câu.",
+    ),
+    PatternRule(
+        id="ai-one-of-the-most",
+        category="ai_vocab",
+        severity="medium",
+        weight=5,
+        pattern=r"\blà một trong những\b[^.!?\n]{2,50}?\b(?:quan trọng|phổ biến|hiệu quả|cần thiết|nổi bật|hàng đầu) nhất\b",
+        message="Câu mở kiểu 'X là một trong những ... quan trọng nhất' rất quen thuộc ở văn AI.",
+        suggestion="Nói thẳng vì sao X đáng quan tâm, bằng một ví dụ hay con số cụ thể.",
+    ),
     # --- 2. Cấu trúc câu máy móc (AI Cadence) ---
     PatternRule(
         id="cadence-not-just-but-also",
         category="ai_cadence",
         severity="high",
         weight=9,
-        pattern=r"\bkhông chỉ\s+(?:là\s+)?[^.!?\n]{2,80}\bmà còn\s+(?:là\s+)?",
+        # Vế X tối thiểu 12 ký tự để không bắt oan câu nói thường ngày ("không chỉ mệt mà còn cáu").
+        pattern=r"\bkhông chỉ\s+(?:là\s+)?[^.!?\n]{12,80}\bmà còn\s+(?:là\s+)?",
         message="Cấu trúc đối lập 'Không chỉ X, mà còn Y' đặc trưng của AI.",
         suggestion="Tách thành ý trực diện hoặc nối tự nhiên bằng 'vừa... vừa...', 'thậm chí', hoặc viết thẳng 2 vế.",
     ),
@@ -123,7 +142,7 @@ RULES: tuple[PatternRule, ...] = (
         category="ai_cadence",
         severity="high",
         weight=9,
-        pattern=r"(?:^|\n)\s*(?:tóm lại|nhìn chung|tổng kết lại|kết luận lại|qua những phân tích trên)\s*,",
+        pattern=r"(?:^|\n|(?<=[.!?] ))\s*(?:tóm lại|nhìn chung|tổng kết lại|kết luận lại|qua những phân tích trên)\s*,",
         message="Mở đoạn kết kiểu văn mẫu / sách giáo khoa.",
         suggestion="Bỏ cụm 'Tóm lại/Nhìn chung', kết trực tiếp bằng suy nghĩ đọng lại hoặc câu hỏi mở.",
     ),
@@ -234,7 +253,8 @@ RULES: tuple[PatternRule, ...] = (
         category="chatbot_leftover",
         severity="high",
         weight=15,
-        pattern=r"(?m)(?:\A\s*dưới đây là\b|^\s*(?:chắc chắn rồi!?|tuyệt vời!?|một câu hỏi rất hay!?|đây là một chủ đề rất thú vị!?))",
+        # Chỉ xét đầu văn bản: "Tuyệt vời!" giữa bài là cảm thán bình thường của người viết.
+        pattern=r"\A\s*(?:dưới đây là\b|chắc chắn rồi!?|tuyệt vời!|một câu hỏi rất hay!?|đây là một chủ đề rất thú vị!?)",
         message="Còn sót câu mở đầu kiểu trợ lý ảo (chatbot).",
         suggestion="Xóa hoàn toàn câu mở đầu của chatbot.",
     ),
@@ -266,11 +286,7 @@ VIETNAMESE_PARTICLES: tuple[str, ...] = (
     "chứ",
     "nhỉ",
     "hẳn",
-    "đâu",
-    "mà",
     "kìa",
-    "ấy",
-    "luôn",
     "hẳn là",
     "chẳng qua",
 )
@@ -280,16 +296,45 @@ SELF_PRONOUN_GROUPS: dict[str, str] = {
     "mình": r"\bmình\b",
     "tôi": r"(?<!chúng )\btôi\b",
     "tui": r"\btui\b",
-    "em": r"\bem\b",
+    "em": r"(?<!anh )(?<!chị )\bem\b",
     "chúng tôi": r"\bchúng tôi\b",
     "chúng ta": r"\bchúng ta\b",
 }
 
 READER_PRONOUN_GROUPS: dict[str, str] = {
-    "bạn": r"(?<!các )(?<!mấy )\bbạn\b",
+    "bạn": r"(?<!các )(?<!mấy )\bbạn\b(?!\s+(?:bè|thân|học|cùng))",
     "mấy bạn": r"\bmấy bạn\b",
     "các bạn": r"\bcác bạn\b",
     "anh chị": r"\banh\s*/?\s*chị\b",
     "mọi người": r"\bmọi người\b",
     "độc giả": r"\bđộc giả\b",
 }
+
+# Từ nối mở câu kiểu liệt kê bài luận — một hai lần là bình thường, nối tiếp nhau là dấu hiệu văn máy
+GENERIC_CONNECTOR_OPENERS: tuple[str, ...] = (
+    "ngoài ra",
+    "bên cạnh đó",
+    "điều này",
+    "có thể nói",
+    "cuối cùng",
+    "thêm vào đó",
+    "hơn nữa",
+    "đặc biệt là",
+    "không những thế",
+    "từ đó",
+    "nhờ vậy",
+    "do đó",
+)
+
+# Câu khuyên chung chung (giọng hướng dẫn / lên lớp)
+ADVICE_MARKER_RE = r"\b(?:cần|nên|hãy|phải)\b"
+
+# Mốc thời gian / tình huống cụ thể giúp câu có "chất liệu"
+CONCRETE_TIME_MARKERS: tuple[str, ...] = (
+    "hôm qua", "hôm nay", "hôm trước", "hôm đó", "sáng nay", "tối qua", "tối nay", "chiều nay",
+    "tuần trước", "tuần này", "tháng trước", "năm ngoái", "hồi đó", "hồi trước", "hồi mới",
+    "lần đầu", "lần trước", "lần đó", "dạo này", "mới đây",
+)
+
+FIRST_PERSON_RE = r"\b(?:mình|tôi|tui|tớ|chúng tôi|bọn mình|team mình|đội mình)\b"
+

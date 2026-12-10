@@ -19,9 +19,11 @@
 
 ## Trước & Sau khi Thổi Hồn Văn
 
-| ❌ Bản nháp AI-Slop (Điểm AI-Slop: **61/100**) | ✅ Sau khi Thổi Hồn Văn (Điểm AI-Slop: **0/100**) |
+| ❌ Bản nháp AI-Slop (Điểm AI-Slop: **61/100**) | ✅ Sau khi Thổi Hồn Văn (Điểm AI-Slop: **0/100**, dữ kiện: **ĐẠT**) |
 |---|---|
-| *"Trong bối cảnh kỷ nguyên số phát triển như vũ bão hiện nay, không thể phủ nhận rằng viết blog đóng vai trò then chốt. Đây không phải là một sở thích đơn thuần — mà là hành trình đầy cảm hứng giúp bạn khai phá tiềm năng một cách liền mạch. Tóm lại, viết blog là kẻ thay đổi cuộc chơi giúp nâng tầm trải nghiệm nghề nghiệp của bạn!"* | *"Viết blog giúp mình sắp xếp lại suy nghĩ rõ ràng hơn, tiện thể chia sẻ luôn cho ai cần. Hồi mới tập viết, mình hay áp lực phải viết sao cho thật kêu, nhưng sau mới thấy người đọc chỉ cần một câu chuyện thật. Cứ viết đều tay mỗi tuần, kỹ năng trình bày của bạn tự nhiên sẽ khác hẳn."* |
+| *"Trong bối cảnh kỷ nguyên số phát triển như vũ bão hiện nay, không thể phủ nhận rằng viết blog đóng vai trò then chốt. Đây không phải là một sở thích đơn thuần — mà là hành trình đầy cảm hứng giúp bạn khai phá tiềm năng một cách liền mạch. Tóm lại, viết blog là kẻ thay đổi cuộc chơi giúp nâng tầm trải nghiệm nghề nghiệp của bạn!"* | *"Viết blog giúp ích cho sự nghiệp nhiều hơn người ta tưởng. Nó buộc bạn nghĩ cho rõ trước khi viết. Người khác đọc vào cũng biết bạn giỏi việc gì."* |
+
+> **Không bịa để "có hồn".** Bản gốc không có trải nghiệm thật nào, nên Thổi Hồn Văn không tự chế giai thoại kiểu *"Hồi mới tập viết, mình…"*. Thiếu chất liệu thì nó viết gọn lại cho thật, và bài trả về luôn đăng được ngay. Muốn được gợi ý chỗ nên thêm ví dụ của chính bạn, hãy nhắn *"đánh dấu chỗ thiếu"* (hoặc dùng `thv rewrite --placeholders`): bài sẽ có `[Thêm: …]` đúng nơi cần để bạn tự điền.
 
 ---
 
@@ -118,9 +120,19 @@ thv rewrite bai-nhap.md --provider gemini --show-report
 thv rewrite bai-nhap.md --voice blog-tam-su --provider gemini --show-report
 thv rewrite bai-nhap.md --voice giong-cua-toi --provider ollama --model qwen2.5:7b
 
-# Kiểm tra bảo toàn số liệu, ngày tháng, URL, code giữa 2 bản
+# Kiểm tra bảo toàn số liệu, ngày tháng, URL, code, tên riêng giữa 2 bản
+# (số liệu mới xuất hiện trong bản sửa cũng bị tính là TRƯỢT vì nghi bịa)
 thv check-facts ban-goc.md ban-moi.md
 ```
+
+> **Model mặc định**: `gemini-2.5-flash`, `gpt-4o-mini`, `claude-sonnet-5-5`, `qwen2.5:7b` (Ollama). Tên model thay đổi rất nhanh: nếu báo lỗi model không tồn tại, truyền `--model <tên>` hoặc đặt biến môi trường `THV_MODEL`.
+
+### Linter chấm những gì?
+- **Từ "nhựa", cấu trúc máy móc, văn dịch, định dạng ChatGPT, tàn dư chatbot**: bắt bằng hơn 20 luật regex tiếng Việt.
+- **Văn rỗng** (điểm mới từ v0.2.0): tỷ lệ câu có chi tiết cụ thể (con số, tên, trải nghiệm, mốc thời gian), tỷ lệ câu khuyên chung (*cần/nên/hãy/phải*), chuỗi câu mở bằng từ nối khuôn mẫu (*Ngoài ra, Bên cạnh đó, Điều này…*). Nhờ vậy một bài "sạch từ sáo" nhưng rỗng vẫn bị phát hiện.
+- **Nhịp câu & xưng hô**: độ biến thiên độ dài câu, tỷ lệ câu ngắn, nhảy đại từ.
+
+Điểm linter là tín hiệu hỗ trợ, không phải máy phát hiện AI. Hãy kiểm tra lại độ chính xác trên chính dữ liệu của bạn bằng `python scripts/eval_linter.py` (xem `evals/README.md`).
 
 ---
 
