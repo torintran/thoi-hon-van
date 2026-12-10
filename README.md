@@ -4,6 +4,7 @@
 
 **Diệt sạch AI-slop, khử văn dịch và cá nhân hóa giọng văn (Voice Clone) thuần Việt — giúp bài viết đọc lên có hồn như người thật viết.**
 
+[![PyPI](https://img.shields.io/pypi/v/thoi-hon-van.svg)](https://pypi.org/project/thoi-hon-van/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Agent Skills](https://img.shields.io/badge/Agent%20Skills-Claude%20%7C%20Cursor%20%7C%20Antigravity%20%7C%20Codex-10b981.svg)](#1-dùng-ngay-trong-ai-agent-không-cần-python-không-cần-voice-clone)
 [![Zero Dependencies](https://img.shields.io/badge/Python%20CLI-Zero%20Dependencies-f59e0b.svg)](#3-cli-thv--linter-offline--voice-clone-tự-động-tùy-chọn-cho-power-user)
@@ -61,6 +62,13 @@ Mở file [**PROMPT.md**](PROMPT.md), bấm copy toàn bộ prompt và dán vào
 Dành cho bạn muốn **chấm điểm AI-slop tự động (0–100)**, **lưu Voice Profile thành file dùng lâu dài**, hoặc **viết lại hàng loạt qua API / Local LLM** (Gemini, OpenAI, Claude, Ollama, llama.cpp). **Zero external dependencies** (chỉ cần Python 3.10+):
 
 ```bash
+# Cài trực tiếp từ PyPI (nhanh nhất)
+pip install thoi-hon-van
+
+# Hoặc chạy ngay không cần cài bằng uvx
+uvx --from thoi-hon-van thv lint bai-viet.md
+
+# Hoặc cài từ mã nguồn
 git clone https://github.com/torintran/thoi-hon-van.git
 cd thoi-hon-van
 pip install -e .
