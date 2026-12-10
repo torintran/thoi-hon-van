@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "thoi-hon-van"
+version = "0.1.0"
+description = "Thổi hồn văn thuần Việt: Bộ Agent Skills, Linter diệt AI-slop và CLI cá nhân hóa giọng văn (Voice Clone) cho người viết tiếng Việt."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [
+  { name = "Thổi Hồn Văn Contributors" }
+]
+keywords = ["vietnamese", "humanizer", "writing", "voice-clone", "agent-skills", "linter", "ai-slop"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: End Users/Desktop",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Natural Language :: Vietnamese",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Text Processing :: Linguistic",
+]
+
+[project.urls]
+Homepage = "https://github.com/torintran/thoi-hon-van"
+Repository = "https://github.com/torintran/thoi-hon-van"
+Issues = "https://github.com/torintran/thoi-hon-van/issues"
+
+[project.scripts]
+thv = "thoi_hon_van.cli:main"
+thoi-hon-van = "thoi_hon_van.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"thoi_hon_van.presets" = ["*.json"]

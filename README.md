@@ -1,0 +1,162 @@
+<div align="center">
+
+# Thổi Hồn Văn
+
+**Diệt sạch AI-slop, khử văn dịch và cá nhân hóa giọng văn (Voice Clone) thuần Việt — giúp bài viết đọc lên có hồn như người thật viết.**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Agent Skills](https://img.shields.io/badge/Agent%20Skills-Claude%20%7C%20Cursor%20%7C%20Antigravity%20%7C%20Codex-10b981.svg)](#1-dùng-ngay-trong-ai-agent-không-cần-python-không-cần-voice-clone)
+[![Zero Dependencies](https://img.shields.io/badge/Python%20CLI-Zero%20Dependencies-f59e0b.svg)](#3-cli-thv--linter-offline--voice-clone-tự-động-tùy-chọn-cho-power-user)
+[![Language: Vietnamese](https://img.shields.io/badge/Tiếng%20Việt-Thuần%20Việt-ef4444.svg)](#trước--sau-khi-thổi-hồn-văn)
+
+[Cài nhanh 1 dòng](#-bắt-đầu-trong-10-giây) · [Prompt cho ChatGPT/Claude Web](PROMPT.md) · [Voice Clone](#-cá-nhân-hóa-giọng-văn-voice-clone--5-preset-thuần-việt) · [CLI & Linter](#3-cli-thv--linter-offline--voice-clone-tự-động-tùy-chọn-cho-power-user) · [Đóng góp](CONTRIBUTING.md)
+
+</div>
+
+---
+
+## Trước & Sau khi Thổi Hồn Văn
+
+| ❌ Bản nháp AI-Slop (Điểm AI-Slop: **61/100**) | ✅ Sau khi Thổi Hồn Văn (Điểm AI-Slop: **0/100**) |
+|---|---|
+| *"Trong bối cảnh kỷ nguyên số phát triển như vũ bão hiện nay, không thể phủ nhận rằng viết blog đóng vai trò then chốt. Đây không phải là một sở thích đơn thuần — mà là hành trình đầy cảm hứng giúp bạn khai phá tiềm năng một cách liền mạch. Tóm lại, viết blog là kẻ thay đổi cuộc chơi giúp nâng tầm trải nghiệm nghề nghiệp của bạn!"* | *"Viết blog giúp mình sắp xếp lại suy nghĩ rõ ràng hơn, tiện thể chia sẻ luôn cho ai cần. Hồi mới tập viết, mình hay áp lực phải viết sao cho thật kêu, nhưng sau mới thấy người đọc chỉ cần một câu chuyện thật. Cứ viết đều tay mỗi tuần, kỹ năng trình bày của bạn tự nhiên sẽ khác hẳn."* |
+
+---
+
+## 🚀 Bắt đầu trong 10 giây
+
+Chọn đúng cách phù hợp nhất với bạn — **không cần cài thừa thứ mình không dùng**:
+
+### 1. Dùng ngay trong AI Agent *(Không cần Python, Không cần Voice Clone)*
+
+Hoạt động trên **Claude Code, Cursor, Antigravity, Codex, Windsurf**...
+
+**Chỉ muốn cài 1 skill thổi hồn văn siêu gọn:**
+```bash
+npx skills add torintran/thoi-hon-van --skill thoi-hon-van
+```
+
+**Hoặc cài trọn bộ 4 skills (Thổi hồn + Voice Clone + Khử văn dịch + Kiểm định văn):**
+```bash
+npx skills add torintran/thoi-hon-van
+```
+
+> **Cài xong dùng luôn, không cần cấu hình gì thêm:**
+> - Dán văn bản và nhắn: *"Thổi hồn đoạn này giúp mình"* → Tự diệt AI-slop, giữ 100% dữ kiện gốc.
+> - Muốn đổi màu giọng nhanh: *"Thổi hồn theo giọng tâm sự"* / *"giọng chuyên gia"* / *"giọng cà phê"* / *"giọng phân tích"*.
+> - Muốn bắt chước giọng cá nhân ngay tại chỗ: Dán kèm 1–2 đoạn văn cũ của bạn → *"Viết lại bài này theo đúng giọng của đoạn mẫu trên"*.
+
+*(Không dùng `npx`? Chỉ cần copy thư mục `skills/thoi-hon-van/` vào `.cursor/skills/`, `.claude/skills/` hoặc `.agent/skills/`.)*
+
+---
+
+### 2. Dùng trên ChatGPT / Claude / Gemini Web *(Không cần IDE, Không cần Terminal)*
+
+Mở file [**PROMPT.md**](PROMPT.md), bấm copy toàn bộ prompt và dán vào **Custom Instructions** (ChatGPT), **Project Instructions** (Claude) hoặc **Gemini Gem**. Dán bài nháp vào là dùng được ngay.
+
+---
+
+### 3. CLI `thv` — Linter offline & Voice Clone tự động *(Tùy chọn cho Power User)*
+
+Dành cho bạn muốn **chấm điểm AI-slop tự động (0–100)**, **lưu Voice Profile thành file dùng lâu dài**, hoặc **viết lại hàng loạt qua API / Local LLM** (Gemini, OpenAI, Claude, Ollama, llama.cpp). **Zero external dependencies** (chỉ cần Python 3.10+):
+
+```bash
+git clone https://github.com/torintran/thoi-hon-van.git
+cd thoi-hon-van
+pip install -e .
+```
+
+```bash
+# Soi AI-slop & văn dịch tức thì (chạy offline 100%)
+thv lint examples/sample_ai_slop.md
+
+# Xem 5 preset giọng văn thuần Việt
+thv voice list
+
+# Voice Clone: trích xuất Voice Profile từ các bài viết mẫu của chính bạn
+thv voice extract --name giong-cua-toi examples/sample_author_posts
+
+# Thiết lập API key trước khi dùng `thv rewrite` với Cloud LLM (bỏ qua nếu dùng Ollama local)
+# PowerShell:
+$env:GEMINI_API_KEY="your-api-key"   # hoặc OPENAI_API_KEY / ANTHROPIC_API_KEY
+# macOS / Linux (bash/zsh):
+export GEMINI_API_KEY="your-api-key" # hoặc OPENAI_API_KEY / ANTHROPIC_API_KEY
+
+# Thổi hồn bài nháp qua Gemini / OpenAI / Claude / Ollama (mặc định --voice tu-nhien-toi-gian; tự phản biện 2 lượt + kiểm tra dữ kiện)
+thv rewrite examples/sample_ai_slop.md --provider gemini --show-report
+thv rewrite examples/sample_ai_slop.md --voice blog-tam-su --provider gemini --show-report
+thv rewrite examples/sample_ai_slop.md --voice giong-cua-toi --provider ollama --model qwen2.5:7b
+
+# Kiểm tra bảo toàn số liệu, ngày tháng, URL, code giữa 2 bản (thay bằng 2 file thực tế của bạn)
+thv check-facts ban-goc.md ban-moi.md
+```
+
+---
+
+## Bộ 4 Agent Skills độc lập (`skills/`)
+
+Mọi skill đều chạy **100% độc lập không cần Python**:
+
+| Skill | Vai trò | Khi nào dùng |
+|---|---|---|
+| [`thoi-hon-van`](skills/thoi-hon-van/SKILL.md) | Biên tập 4 bước diệt AI-slop, khử văn dịch, tích hợp sẵn 5 giọng thuần Việt | Muốn thổi hồn bài viết nhanh ngay lập tức |
+| [`voice-clone-vi`](skills/voice-clone-vi/SKILL.md) | Phân tích 2–10 bài mẫu để rút trích **Voice DNA** cá nhân | Muốn AI viết y hệt giọng blog / Facebook của chính mình |
+| [`khu-van-dich`](skills/khu-van-dich/SKILL.md) | Đặc trị lỗi dịch máy, danh từ hóa, bị động kiểu tiếng Anh | Khi dịch bài nước ngoài hoặc bản nháp nghe bị "Tây hóa" |
+| [`kiem-dinh-van`](skills/kiem-dinh-van/SKILL.md) | Chấm điểm AI-slop (0–100), soi nhịp câu & kiểm tra bảo toàn dữ kiện | Muốn soi lỗi trước khi đăng hoặc nghiệm thu bài biên tập |
+
+---
+
+## 🎙️ Cá nhân hóa giọng văn (Voice Clone) & 5 Preset thuần Việt
+
+### 5 Preset tích hợp sẵn
+| ID Preset | Xưng hô | Phù hợp với |
+|---|---|---|
+| `tu-nhien-toi-gian` *(mặc định)* | Giữ bản gốc | Tài liệu, email, bài viết trung tính — chỉ gột sạch AI-slop |
+| `blog-tam-su` | `mình / bạn` | Blog cá nhân, nhật ký, kể chuyện đời thường gần gũi |
+| `chuyen-gia-thuc-chien` | `mình / bạn` | Blog công nghệ, sản phẩm, marketing — sắc gọn, có chính kiến |
+| `ke-chuyen-cafe` | `mình / mấy bạn` | Facebook, Threads, storytelling tếu táo có duyên |
+| `phan-tich-sau` | `tôi / bạn` | Bài luận, newsletter chuyên sâu, bình luận điềm tĩnh |
+
+### Cách Voice Clone hoạt động
+Thay vì chỉ mô tả chung chung *"viết tự nhiên hơn"*, **Thổi Hồn Văn** trích xuất 2 tầng **Voice DNA** từ các bài viết thật của bạn:
+1. **Dấu vân tay định lượng (Stylometrics)**: Độ dài câu trung bình, độ biến thiên nhịp câu (*burstiness*), tỷ lệ câu ngắn, độ dài đoạn, cặp đại từ nhân xưng, mật độ tiểu từ tình thái (*thật ra, cơ mà, nhé, đấy...*), tỷ lệ xen từ tiếng Anh (*code-switching*), thói quen dấu câu.
+2. **Voice DNA định tính**: Persona, khí chất, kiểu mở bài / kết bài, cụm từ cửa miệng, danh sách những thứ tác giả **không bao giờ viết** (`anti_patterns`), và 2–3 đoạn trích thật (`sample_anchors`) để giữ nguyên thần thái.
+
+---
+
+## Cấu trúc dự án
+
+```text
+thoi-hon-van/
+├── PROMPT.md                  # Prompt 1-click Copy-Paste cho ChatGPT / Claude / Gemini Web
+├── skills/                    # Bộ 4 Agent Skills chuẩn (chạy độc lập 100%, không cần Python)
+│   ├── thoi-hon-van/          # Skill chính + danh mục 30+ dấu hiệu AI-slop tiếng Việt
+│   ├── voice-clone-vi/        # Skill trích xuất Voice DNA cá nhân
+│   ├── khu-van-dich/          # Skill khử văn dịch (Translationese Cleaner)
+│   └── kiem-dinh-van/         # Skill kiểm định AI-slop & bảo toàn dữ kiện
+├── voices/
+│   ├── presets/               # 5 preset giọng văn thuần Việt (.json)
+│   └── custom/                # Nơi lưu Voice Profile cá nhân của bạn
+├── src/thoi_hon_van/          # CLI & Linter Python zero-dependency (tùy chọn)
+├── examples/                  # Bài mẫu AI-slop & bài mẫu tác giả để thử ngay
+└── tests/                     # Bộ unit tests
+```
+
+---
+
+## Tham khảo & Ghi nhận
+
+Dự án học hỏi và phát triển tiếp từ những công trình mã nguồn mở tuyệt vời:
+- [**blader/humanizer**](https://github.com/blader/humanizer) — Chuẩn Agent Skill & quy trình kiểm duyệt dấu hiệu AI writing theo Wikipedia.
+- [**longhang2004/vietnamese-humanizer**](https://github.com/longhang2004/vietnamese-humanizer) — Bộ kỹ năng biên tập tiếng Việt, khử văn dịch và triết lý bảo toàn dữ kiện gốc.
+- [**ContextBoxAI/vi-humanizer**](https://github.com/ContextBoxAI/vi-humanizer) — Hướng tiếp cận local-first và đối chiếu dữ kiện/số liệu thực tế cho tiếng Việt.
+
+**Đồng xây dựng cùng AI Agent:** Toàn bộ kiến trúc, bộ Agent Skills thuần Việt, hệ thống Voice Clone, Linter/CLI và tài liệu của dự án được thiết kế và hoàn thiện với sự đồng hành của **Antigravity** (Google DeepMind).
+
+---
+
+## Đóng góp & Giấy phép
+
+Mọi đóng góp về mẫu AI-slop mới, preset giọng vùng miền/ngành nghề hay cải tiến linter đều rất được hoan nghênh — xem [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Phát hành theo giấy phép [MIT](LICENSE).
