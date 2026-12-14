@@ -16,7 +16,7 @@ NUMBER_UNIT_RE = re.compile(
     r"(?<![A-Za-zÀ-ỹ0-9])"
     r"[-+]?\$?"
     r"(?:\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)"
-    r"(?:\s*%|(?:\s*(?:triệu|tr|tỷ|nghìn|ngàn|k|m|b|ms|s|gb|mb|kb|usd|vnd|đ|đồng|giờ|phút|ngày|tháng|năm)\b))?",
+    r"(?:\s*%|(?:\s*(?:triệu|tr|tỷ|tỉ|nghìn|ngàn|k|m|b|ms|s|gb|mb|kb|usd|vnd|đ|đồng|giờ|phút|ngày|tháng|năm)\b))?",
     flags=re.IGNORECASE,
 )
 
@@ -166,8 +166,9 @@ def _parse_numeric_core(core: str) -> Decimal | None:
             sep = "." if has_dot else ","
             parts = core.split(sep)
             tail = parts[1:]
-            # Một dấu ngăn cách, nhóm cuối đúng 3 chữ số -> dấu hàng nghìn (1.000 / 1,000).
-            if len(tail) > 1 or all(len(part) == 3 for part in tail):
+            # Một dấu ngăn cách, nhóm cuối đúng 3 chữ số (và phần nguyên khác 0) -> dấu hàng nghìn (1.000 / 1,000).
+            # Tránh nhầm số thập phân bắt đầu bằng 0 như 0.005 thành 5.
+            if len(tail) > 1 or (parts[0] != "0" and all(len(part) == 3 for part in tail)):
                 core = "".join(parts)
             else:
                 core = f"{parts[0]}.{tail[0]}"
@@ -209,7 +210,7 @@ def _extract_numbers(text_without_dates: str) -> dict[str, str]:
     numbers: dict[str, str] = {}
     for match in NUMBER_UNIT_RE.finditer(cleaned):
         token = match.group(0)
-        pieces = _NUMBER_PIECES_RE.fullmatch(re.sub(r"\s+", "", token))
+        pieces = _NUMBER_PIECES_RE.fullmatch(re.sub(r"\s+", "", token.lower()))
         if pieces and _UNIT_MULTIPLIERS.get(pieces.group("unit")):
             trailing = _TRAILING_UNIT_RE.match(cleaned, match.end())
             if trailing:
@@ -257,18 +258,21 @@ def _count_markers(text: str, pattern: re.Pattern[str], ignore: tuple[str, ...] 
 
 def _collect_warnings(original: str, rewritten: str) -> list[str]:
     warnings: list[str] = []
+    # Bỏ khối code để comment (# ...) hay ký tự '-' trong code không bị đếm nhầm là tiêu đề/danh sách.
+    orig_prose = FENCED_CODE_RE.sub(" ", original)
+    new_prose = FENCED_CODE_RE.sub(" ", rewritten)
 
-    orig_neg = _count_markers(original, _NEGATION_RE, _NEGATION_IDIOMS)
-    new_neg = _count_markers(rewritten, _NEGATION_RE, _NEGATION_IDIOMS)
+    orig_neg = _count_markers(orig_prose, _NEGATION_RE, _NEGATION_IDIOMS)
+    new_neg = _count_markers(new_prose, _NEGATION_RE, _NEGATION_IDIOMS)
     if new_neg < orig_neg:
         warnings.append(
             f"Số chỗ phủ định giảm ({orig_neg} -> {new_neg}). Kiểm tra xem có vô tình đảo nghĩa câu gốc không."
         )
 
-    orig_hedge = _count_markers(original, _HEDGE_RE)
-    new_hedge = _count_markers(rewritten, _HEDGE_RE)
-    orig_certain = _count_markers(original, _CERTAINTY_RE)
-    new_certain = _count_markers(rewritten, _CERTAINTY_RE)
+    orig_hedge = _count_markers(orig_prose, _HEDGE_RE)
+    new_hedge = _count_markers(new_prose, _HEDGE_RE)
+    orig_certain = _count_markers(orig_prose, _CERTAINTY_RE)
+    new_certain = _count_markers(new_prose, _CERTAINTY_RE)
     if new_hedge < orig_hedge and new_certain > orig_certain:
         warnings.append(
             f"Mức độ khẳng định bị đẩy lên: bản gốc có {orig_hedge} chỗ rào đón "
@@ -276,16 +280,16 @@ def _collect_warnings(original: str, rewritten: str) -> list[str]:
             "chỗ khẳng định tuyệt đối. Giữ đúng độ chắc chắn của bản gốc."
         )
 
-    orig_items = len(_LIST_ITEM_RE.findall(original))
-    new_items = len(_LIST_ITEM_RE.findall(rewritten))
+    orig_items = len(_LIST_ITEM_RE.findall(orig_prose))
+    new_items = len(_LIST_ITEM_RE.findall(new_prose))
     if orig_items >= 3 and new_items < orig_items:
         warnings.append(
             f"Mất gạch đầu dòng: bản gốc có {orig_items} mục, bản mới còn {new_items}. "
             "Nếu không chủ ý gộp thành đoạn, hãy giữ đủ danh sách."
         )
 
-    orig_headings = len(_HEADING_RE.findall(original))
-    new_headings = len(_HEADING_RE.findall(rewritten))
+    orig_headings = len(_HEADING_RE.findall(orig_prose))
+    new_headings = len(_HEADING_RE.findall(new_prose))
     if orig_headings >= 2 and new_headings < orig_headings:
         warnings.append(
             f"Mất tiêu đề mục: bản gốc có {orig_headings}, bản mới còn {new_headings}. "
@@ -312,7 +316,7 @@ def _extract_names(text: str) -> set[str]:
     for match in _NAME_WORD_RE.finditer(cleaned):
         gap = cleaned[prev_end : match.start()]
         for char in gap:
-            if not char.isspace():
+            if char == "\n" or not char.isspace():
                 last_significant = char
         word = match.group(0)
         at_sentence_start = (

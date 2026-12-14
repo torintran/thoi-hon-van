@@ -99,11 +99,23 @@ class TestNumberNormalization(unittest.TestCase):
     def test_multiplier_unit_equals_expanded_value(self) -> None:
         for orig, new in (
             ("Giá 1,5 triệu đồng.", "Giá 1.500.000 đồng."),
+            ("Giá 1,5TR đồng.", "Giá 1.500.000 đồng."),
             ("Có 2 triệu người.", "Có 2.000.000 người."),
             ("Doanh thu 50tr.", "Doanh thu 50.000.000."),
+            ("Doanh thu 2 tỉ.", "Doanh thu 2 tỷ."),
         ):
             res = check_facts(orig, new)
             self.assertTrue(res.passed, f"{orig} -> {new}: {res.missing_numbers} {res.added_numbers}")
+
+    def test_leading_zero_three_decimals_is_not_thousands(self) -> None:
+        res = check_facts("Sai số 0.005.", "Sai số 5.")
+        self.assertFalse(res.passed)
+        self.assertIn("0.005", res.missing_numbers)
+
+    def test_newline_resets_sentence_start_for_names(self) -> None:
+        res = check_facts("# Tổng quan\nChúng tôi làm việc này.", "# Tổng quan\nHọ làm việc này.")
+        self.assertEqual(res.missing_names, [])
+        self.assertEqual(res.added_names, [])
 
     def test_real_change_still_detected(self) -> None:
         res = check_facts("Doanh thu 1.000.000 đồng.", "Doanh thu 900.000 đồng.")
@@ -142,6 +154,15 @@ class TestSoftWarnings(unittest.TestCase):
         self.assertTrue(any("gạch đầu dòng" in w for w in res.warnings))
         res = check_facts("## Một\n\n## Hai\n\nnội dung", "Một hai nội dung")
         self.assertTrue(any("tiêu đề" in w for w in res.warnings))
+
+    def test_code_comments_do_not_trigger_heading_warning(self) -> None:
+        orig = "Ví dụ:\n```python\n# bước 1\n# bước 2\nprint(1)\n```"
+        new = "Ví dụ:\n```python\n# bước 1\n# bước 2\nprint(1)\n```"
+        self.assertEqual(check_facts(orig, new).warnings, [])
+        # Kể cả khi đổi comment trong code không phải heading Markdown
+        orig_with_headings = "# Mục 1\n```bash\n# comment 1\n# comment 2\necho ok\n```"
+        new_without_code_comments = "# Mục 1\n```bash\necho ok\n```"
+        self.assertFalse(any("tiêu đề" in w for w in check_facts(orig_with_headings, new_without_code_comments).warnings))
 
     def test_faithful_rewrite_has_no_warnings(self) -> None:
         res = check_facts(

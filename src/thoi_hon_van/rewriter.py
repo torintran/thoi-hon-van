@@ -58,10 +58,11 @@ def sanitize_llm_output(text: str) -> str:
     out = (text or "").replace("\r\n", "\n").strip()
     if not out:
         return ""
+    out = _ASSISTANT_PREFIX_RE.sub("", out, count=1).strip()
     fenced = _FENCED_OUTPUT_RE.match(out)
     if fenced:
         out = fenced.group(1).strip()
-    out = _ASSISTANT_PREFIX_RE.sub("", out, count=1).strip()
+        out = _ASSISTANT_PREFIX_RE.sub("", out, count=1).strip()
     return out
 
 

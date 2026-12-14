@@ -169,6 +169,10 @@ class TestOutputSanitizer(unittest.TestCase):
         raw = "Dưới đây là bài viết đã được biên tập:\n\nDự án tăng 45% nhờ dùng đúng công cụ."
         self.assertEqual(sanitize_llm_output(raw), "Dự án tăng 45% nhờ dùng đúng công cụ.")
 
+    def test_strips_assistant_prefix_and_markdown_fence_together(self) -> None:
+        raw = "Dưới đây là bản biên tập:\n\n```markdown\nDự án tăng 45% nhờ dùng đúng công cụ.\n```"
+        self.assertEqual(sanitize_llm_output(raw), "Dự án tăng 45% nhờ dùng đúng công cụ.")
+
     def test_keeps_plain_text_untouched(self) -> None:
         raw = "Dự án tăng 45% nhờ dùng đúng công cụ."
         self.assertEqual(sanitize_llm_output(raw), raw)

@@ -104,7 +104,7 @@ RULES: tuple[PatternRule, ...] = (
         category="ai_vocab",
         severity="low",
         weight=4,
-        pattern=r"\b(?:góp phần (?:nâng cao|thúc đẩy|cải thiện|tạo nên)|mang tính chất|yếu tố (?:quan trọng|quyết định|cốt lõi)|có ý nghĩa (?:to lớn|vô cùng quan trọng|đặc biệt quan trọng)|đóng góp tích cực|nâng cao chất lượng|đóng vai trò quan trọng)\b",
+        pattern=r"\b(?:góp phần (?:nâng cao|thúc đẩy|cải thiện|tạo nên)|yếu tố (?:quan trọng|quyết định|cốt lõi)|có ý nghĩa (?:to lớn|vô cùng quan trọng|đặc biệt quan trọng)|đóng góp tích cực|nâng cao chất lượng|đóng vai trò quan trọng)\b",
         message="Cụm khái quát rỗng nghĩa, nói mà không chỉ ra được điều gì cụ thể.",
         suggestion="Nói rõ cái gì tốt lên, tốt lên bao nhiêu, nhờ đâu; không có thì cắt câu.",
     ),

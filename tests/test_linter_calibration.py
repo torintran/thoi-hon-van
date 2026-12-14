@@ -121,6 +121,11 @@ class TestTranslationeseSignals(unittest.TestCase):
         self.assertGreaterEqual(report.metrics.list_line_ratio, 0.4)
         self.assertGreaterEqual(report.metrics.bold_label_bullet_count, 3)
 
+    def test_mang_tinh_chat_is_not_double_counted(self) -> None:
+        report = lint_text("Quy định này mang tính chất tham khảo.")
+        matched = [f.rule_id for f in report.findings if "mang tính chất" in f.matched_text.lower()]
+        self.assertEqual(matched, ["trans-purpose-formal"])
+
 
 if __name__ == "__main__":
     unittest.main()
