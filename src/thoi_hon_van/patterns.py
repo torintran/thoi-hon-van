@@ -219,6 +219,26 @@ RULES: tuple[PatternRule, ...] = (
         message="Cụm nối dịch nguyên xi từ tiếng Anh.",
         suggestion="Thay bằng 'và một chuyện nữa cũng rất đáng nói', 'suy cho cùng', 'nhìn từ phía...'.",
     ),
+    PatternRule(
+        id="trans-nominalization-chain",
+        category="translationese",
+        severity="medium",
+        weight=6,
+        # "Sự phát triển của thị trường trong việc áp dụng công nghệ..." — chuỗi danh từ hóa
+        # mà từng cụm riêng lẻ không đủ để bắt.
+        pattern=r"\b(?:sự|việc)\s+[^.!?\n]{2,40}?\s+(?:của việc|trong việc|nhằm mục đích|với mục đích)\b",
+        message="Chuỗi danh từ hóa chồng nhau ('sự ... trong việc ...') — cấu trúc câu bị bóp nghẹt.",
+        suggestion="Tách thành câu chủ động: ai làm gì, để làm gì.",
+    ),
+    PatternRule(
+        id="trans-purpose-formal",
+        category="translationese",
+        severity="low",
+        weight=4,
+        pattern=r"\b(?:nhằm mục đích|với mục đích|mang tính chất)\b",
+        message="Cụm 'nhằm mục đích / mang tính chất' trang trọng hóa thừa (dịch 'for the purpose of').",
+        suggestion="Dùng 'để', 'nhằm', hoặc viết thẳng hành động.",
+    ),
     # --- 4. Định dạng sặc mùi ChatGPT ---
     PatternRule(
         id="fmt-emdash-overuse",
@@ -331,9 +351,9 @@ ADVICE_MARKER_RE = r"\b(?:cần|nên|hãy|phải)\b"
 
 # Mốc thời gian / tình huống cụ thể giúp câu có "chất liệu"
 CONCRETE_TIME_MARKERS: tuple[str, ...] = (
-    "hôm qua", "hôm nay", "hôm trước", "hôm đó", "sáng nay", "tối qua", "tối nay", "chiều nay",
-    "tuần trước", "tuần này", "tháng trước", "năm ngoái", "hồi đó", "hồi trước", "hồi mới",
-    "lần đầu", "lần trước", "lần đó", "dạo này", "mới đây",
+    "hôm qua", "hôm nay", "hôm trước", "hôm đó", "hôm nọ", "sáng nay", "tối qua", "tối nay", "chiều nay",
+    "tuần trước", "tuần này", "tháng trước", "tháng này", "năm ngoái", "năm nay", "hồi đó", "hồi trước", "hồi mới",
+    "lần đầu", "lần trước", "lần đó", "có hôm", "có lần", "đợt đó", "đợt trước", "dạo này", "mới đây",
 )
 
 FIRST_PERSON_RE = r"\b(?:mình|tôi|tui|tớ|chúng tôi|bọn mình|team mình|đội mình)\b"

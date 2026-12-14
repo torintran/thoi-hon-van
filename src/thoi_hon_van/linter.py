@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
+from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -72,6 +73,29 @@ def _normalize_text(text: str) -> str:
     return unicodedata.normalize("NFC", text).lstrip("\ufeff")
 
 
+# Danh từ hóa kiểu văn dịch: "sự phát triển", "trong việc áp dụng", "nhằm mục đích".
+# Loại trừ các cụm đời thường "sự thật", "sự việc", "sự kiện".
+_NOMINALIZATION_RE = re.compile(
+    r"(?<!thật )\bsự\s+(?!(?:thật|việc|kiện|sai|khác)\b)[a-zà-ỹ]+\b"
+    r"|\b(?:của việc|trong việc|nhằm mục đích|với mục đích|mang tính chất)\b",
+    re.IGNORECASE,
+)
+# Bị động kiểu Tây (formal passive). Không đếm "được" khả năng ("gõ được hai dòng")
+# hay "bị áp lực" — đó là tiếng Việt tự nhiên.
+_PASSIVE_RE = re.compile(
+    r"\b(?:được|bị)\s+(?:thiết kế|thực hiện|triển khai|xây dựng|cải thiện|tối ưu|đảm bảo|"
+    r"đánh giá|xem là|coi là|ghi nhận|chứng minh|sử dụng|áp dụng|quản lý|kiểm soát|"
+    r"loại bỏ|giới hạn|ảnh hưởng|thay đổi|định hình|lượng hóa)\b",
+    re.IGNORECASE,
+)
+_LIST_LINE_RE = re.compile(r"(?m)^\s*(?:[-*+•]|\d{1,2}[.)])\s+\S")
+_BOLD_LABEL_BULLET_RE = re.compile(r"(?m)^\s*[-*+•]\s+\*\*[^*\n]{2,50}\*\*")
+
+
+def _per_100(count: int, word_count: int) -> float:
+    return round(count / word_count * 100, 1) if word_count else 0.0
+
+
 def _is_likely_vietnamese_ascii(word_lower: str) -> bool:
     return word_lower in COMMON_UNACCENTED_VI or bool(_VI_SYLLABLE_RE.fullmatch(word_lower))
 
@@ -115,6 +139,14 @@ class StyleMetrics:
     connector_opener_count: int = 0
     top_opener: str = ""
     top_opener_count: int = 0
+    # Tín hiệu văn dịch / văn máy: danh từ hóa, bị động, lạm dụng danh sách
+    nominalization_count: int = 0
+    nominalization_per_100: float = 0.0
+    passive_count: int = 0
+    passive_per_100: float = 0.0
+    list_item_count: int = 0
+    list_line_ratio: float = 0.0
+    bold_label_bullet_count: int = 0
 
 
 @dataclass
@@ -124,14 +156,19 @@ class LintReport:
     findings: list[LintFinding]
     metrics: StyleMetrics
     rhythm_notes: list[str]
+    # Điểm thô trước khi nén thang + điểm theo từng nhóm, để giải thích con số cuối.
+    raw_points: int = 0
+    category_points: dict[str, int] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "ai_slop_score": self.ai_slop_score,
+            "raw_points": self.raw_points,
             "verdict": self.verdict,
             "findings": [asdict(f) for f in self.findings],
             "metrics": asdict(self.metrics),
             "rhythm_notes": self.rhythm_notes,
+            "category_points": self.category_points,
         }
 
 
@@ -261,6 +298,14 @@ def analyze_metrics(text: str) -> StyleMetrics:
     reader_counts = {k: v for k, v in reader_counts.items() if v > 0}
     dominant_reader = max(reader_counts, key=reader_counts.get) if reader_counts else "không rõ"
 
+    # Tín hiệu văn dịch / văn máy
+    nominalization_count = len(_NOMINALIZATION_RE.findall(prose))
+    passive_count = len(_PASSIVE_RE.findall(prose))
+    list_item_count = len(_LIST_LINE_RE.findall(prose))
+    bold_label_bullet_count = len(_BOLD_LABEL_BULLET_RE.findall(prose))
+    non_empty_lines = [line for line in prose.splitlines() if line.strip()]
+    list_line_ratio = round(list_item_count / len(non_empty_lines), 2) if non_empty_lines else 0.0
+
     return StyleMetrics(
         word_count=word_count,
         sentence_count=sentence_count,
@@ -282,11 +327,50 @@ def analyze_metrics(text: str) -> StyleMetrics:
         dominant_reader_pronoun=dominant_reader,
         self_pronoun_counts=self_counts,
         reader_pronoun_counts=reader_counts,
+        nominalization_count=nominalization_count,
+        nominalization_per_100=_per_100(nominalization_count, word_count),
+        passive_count=passive_count,
+        passive_per_100=_per_100(passive_count, word_count),
+        list_item_count=list_item_count,
+        list_line_ratio=list_line_ratio,
+        bold_label_bullet_count=bold_label_bullet_count,
     )
 
 
 _QUOTE_RE = re.compile(r"[“”\"«»]")
 _DIGIT_RE = re.compile(r"\d")
+
+# Mỗi luật chỉ cộng tối đa 2 lần: lặp 10 lần cùng một cụm không được đẩy điểm vô hạn.
+MAX_MATCHES_PER_RULE = 2
+# Dưới ngưỡng này giữ nguyên điểm thô; trên ngưỡng thì nén dần để thang 0–100
+# vẫn phân biệt được "khá nặng" với "rất nặng" (trước đây mọi bài đều bão hòa 100).
+SATURATION_KNEE = 50
+
+
+def _compress_score(raw_points: int) -> int:
+    if raw_points <= SATURATION_KNEE:
+        return raw_points
+    return SATURATION_KNEE + round(
+        (100 - SATURATION_KNEE) * (raw_points - SATURATION_KNEE) / raw_points
+    )
+
+
+# Số đếm viết bằng chữ cũng là chi tiết cụ thể ("nửa tiếng", "ba dòng", "hai lần").
+_WORD_NUMBER_RE = re.compile(
+    r"\b(?:một|hai|ba|bốn|sáu|bảy|tám|chín|mười|vài|dăm|mấy|nửa)\s+"
+    r"(?:lần|ngày|tuần|tháng|năm|tiếng|phút|giờ|dòng|trang|người|cách|bài|chữ|km|cân)\b"
+)
+
+# Ngôi thứ nhất chỉ là "chất liệu" khi đi kèm hành động/trải nghiệm cụ thể.
+# "Mình tin rằng...", "Mình nghĩ rằng..." là văn rỗng, không phải chất liệu.
+_FIRST_PERSON_EXPERIENCE_RE = re.compile(
+    r"\b(?:đã|từng|vừa|mới)\s+"
+    r"(?:thử|làm|viết|đọc|chạy|gặp|mua|sửa|dùng|học|nghỉ|đi|ăn|uống|xem|đo|đếm|bỏ|nộp|gọi|hỏi)\b"
+    r"|\b(?:thử|dùng|đọc|viết|làm|chạy|sửa|cài|xem|mở|gọi|hỏi)\s+(?:lại|xong|rồi)\b"
+)
+
+# Số thứ tự cũng là chi tiết cụ thể ("cách thứ ba", "lần thứ hai").
+_ORDINAL_RE = re.compile(r"\bthứ\s+(?:nhất|hai|ba|tư|năm|sáu|bảy|tám|chín|mười)\b")
 
 
 def _has_mid_sentence_proper_noun(sentence: str) -> bool:
@@ -302,11 +386,16 @@ def _is_concrete_sentence(sentence: str) -> bool:
     lower = sentence.lower()
     if _DIGIT_RE.search(sentence) or _QUOTE_RE.search(sentence):
         return True
-    if re.search(FIRST_PERSON_RE, lower):
+    if _WORD_NUMBER_RE.search(lower):
+        return True
+    if _ORDINAL_RE.search(lower):
         return True
     if any(marker in lower for marker in CONCRETE_TIME_MARKERS):
         return True
-    return _has_mid_sentence_proper_noun(sentence)
+    if _has_mid_sentence_proper_noun(sentence):
+        return True
+    # Chỉ có đại từ ngôi thứ nhất là chưa đủ: cần thêm dấu hiệu trải nghiệm thật.
+    return bool(re.search(FIRST_PERSON_RE, lower) and _FIRST_PERSON_EXPERIENCE_RE.search(lower))
 
 
 def _emptiness_signals(sentences: list[str]) -> dict[str, Any]:
@@ -339,7 +428,14 @@ def lint_text(text: str) -> LintReport:
     text = _normalize_text(text)
     masked = _mask_code_blocks_preserving_lines(text)
     findings: list[LintFinding] = []
-    score = 0
+    raw_points = 0
+    category_points: dict[str, int] = defaultdict(int)
+    match_counts: Counter[str] = Counter()
+
+    def _add(points: int, category: str = "rhythm") -> None:
+        nonlocal raw_points
+        raw_points += points
+        category_points[category] += points
 
     for rule in RULES:
         for match in re.finditer(rule.pattern, masked, flags=re.IGNORECASE):
@@ -354,7 +450,9 @@ def lint_text(text: str) -> LintReport:
                     suggestion=rule.suggestion,
                 )
             )
-            score += rule.weight
+            match_counts[rule.id] += 1
+            if match_counts[rule.id] <= MAX_MATCHES_PER_RULE:
+                _add(rule.weight, rule.category)
 
     metrics = analyze_metrics(text)
     rhythm_notes: list[str] = []
@@ -370,26 +468,26 @@ def lint_text(text: str) -> LintReport:
     # Văn rỗng: không có từ sáo nào vẫn lộ mùi máy vì thiếu chất liệu cụ thể
     if metrics.sentence_count >= 5:
         if metrics.concrete_sentence_ratio < 0.25:
-            score += 12
+            _add(12)
             rhythm_notes.append(
                 f"Văn rỗng: chỉ {int(metrics.concrete_sentence_ratio * 100)}% câu có chi tiết cụ thể "
                 "(con số, tên, trải nghiệm, mốc thời gian). Cần ví dụ thật; nếu không có, "
                 "viết gọn lại thay vì bịa."
             )
         if metrics.advice_sentence_ratio >= 0.5:
-            score += 8
+            _add(8)
             rhythm_notes.append(
                 f"{int(metrics.advice_sentence_ratio * 100)}% câu là lời khuyên chung (cần/nên/hãy/phải), "
                 "giọng lên lớp kiểu văn mẫu."
             )
         if metrics.connector_opener_count >= 3 and metrics.connector_opener_count / metrics.sentence_count >= 0.25:
-            score += 8
+            _add(8)
             rhythm_notes.append(
                 f"{metrics.connector_opener_count} câu mở bằng từ nối khuôn mẫu (Ngoài ra, Bên cạnh đó, "
                 "Điều này, Cuối cùng...), đọc như bài liệt kê."
             )
         if metrics.top_opener_count >= 3 and metrics.top_opener_count / metrics.sentence_count >= 0.3:
-            score += 5
+            _add(5)
             rhythm_notes.append(
                 f"{metrics.top_opener_count} câu cùng mở đầu bằng \"{metrics.top_opener}…\". Nên đổi cách vào câu."
             )
@@ -397,20 +495,20 @@ def lint_text(text: str) -> LintReport:
     # Kiểm tra nhịp điệu phẳng lì (Low Burstiness) trên văn bản đủ dài
     if metrics.sentence_count >= 5:
         if metrics.sentence_length_std < 3.5:
-            score += 8
+            _add(8)
             rhythm_notes.append(
                 f"Nhịp câu hơi phẳng (độ lệch chuẩn {metrics.sentence_length_std} từ). "
                 "Nên xen kẽ câu ngắn 5–9 từ với câu dài hơn để tạo nhịp thở."
             )
         if metrics.short_sentence_ratio < 0.1 and metrics.avg_sentence_words > 18:
-            score += 6
+            _add(6)
             rhythm_notes.append(
                 f"Câu trung bình khá dài ({metrics.avg_sentence_words} từ) và gần như không có câu ngắn dứt khoát."
             )
 
     # Kiểm tra lạm dụng dấu gạch ngang dài
     if metrics.word_count >= 80 and metrics.em_dash_count >= 3:
-        score += min(10, metrics.em_dash_count * 2)
+        _add(min(10, metrics.em_dash_count * 2))
         rhythm_notes.append(
             f"Dùng nhiều dấu gạch ngang dài '—' ({metrics.em_dash_count} lần) — dấu hiệu quen thuộc của ChatGPT."
         )
@@ -418,18 +516,48 @@ def lint_text(text: str) -> LintReport:
     # Kiểm tra nhảy đại từ tự xưng (ví dụ vừa 'mình' vừa 'tôi')
     if "mình" in metrics.self_pronoun_counts and "tôi" in metrics.self_pronoun_counts:
         if metrics.self_pronoun_counts["mình"] >= 2 and metrics.self_pronoun_counts["tôi"] >= 2:
-            score += 5
+            _add(5)
             rhythm_notes.append(
                 f"Nhảy đại từ tự xưng giữa 'mình' ({metrics.self_pronoun_counts['mình']} lần) "
                 f"và 'tôi' ({metrics.self_pronoun_counts['tôi']} lần). Nên thống nhất một cách xưng hô."
             )
 
+    # Văn dịch: danh từ hóa và bị động kiểu Tây — chấm theo mật độ, không theo 1 lần xuất hiện
+    if metrics.word_count >= 30:
+        if metrics.nominalization_count >= 4 and metrics.nominalization_per_100 >= 3.0:
+            _add(8, "translationese")
+            rhythm_notes.append(
+                f"Danh từ hóa dày ({metrics.nominalization_count} cụm 'sự/việc...' trên "
+                f"{metrics.word_count} từ). Chuyển sang động từ chủ động: ai làm gì."
+            )
+        elif metrics.nominalization_count >= 2 and metrics.nominalization_per_100 >= 1.5:
+            _add(4, "translationese")
+            rhythm_notes.append(
+                f"Có {metrics.nominalization_count} cụm danh từ hóa ('sự phát triển', 'trong việc áp dụng'...). "
+                "Nên đổi bớt sang động từ."
+            )
+        if metrics.passive_count >= 2 and metrics.passive_per_100 >= 1.5:
+            _add(5, "translationese")
+            rhythm_notes.append(
+                f"Câu bị động dày ({metrics.passive_count} cụm 'được/bị + động từ'). "
+                "Nói rõ ai làm, thay vì 'được thực hiện'."
+            )
+        if metrics.list_line_ratio >= 0.4 and metrics.bold_label_bullet_count >= 3:
+            _add(4, "formatting")
+            rhythm_notes.append(
+                f"{metrics.bold_label_bullet_count} gạch đầu dòng in đậm nhãn kiểu danh sách mẫu của AI. "
+                "Cân nhắc gộp thành đoạn văn nếu bài không cần liệt kê."
+            )
+
     # Chuẩn hóa điểm theo độ dài (bài rất dài có thể lặp 1-2 cụm nhẹ mà không quá nặng)
     if metrics.word_count > 600:
-        length_factor = math.sqrt(600 / metrics.word_count)
-        score = int(round(score * max(0.65, length_factor)))
+        length_factor = max(0.65, math.sqrt(600 / metrics.word_count))
+        raw_points = int(round(raw_points * length_factor))
+        for key in list(category_points):
+            category_points[key] = int(round(category_points[key] * length_factor))
 
-    score = max(0, min(100, score))
+    raw_points = max(0, raw_points)
+    score = _compress_score(raw_points)
 
     if score <= 15:
         verdict = "Rất tự nhiên — đọc như người viết thật"
@@ -447,6 +575,8 @@ def lint_text(text: str) -> LintReport:
         findings=findings,
         metrics=metrics,
         rhythm_notes=rhythm_notes,
+        raw_points=raw_points,
+        category_points=dict(sorted(category_points.items(), key=lambda kv: -kv[1])),
     )
 
 
@@ -457,6 +587,8 @@ def format_lint_report(report: LintReport) -> str:
     lines.append(f"THỔI HỒN VĂN — BÁO CÁO KIỂM ĐỊNH AI-SLOP")
     lines.append("=" * 64)
     lines.append(f"Điểm AI-Slop : {report.ai_slop_score}/100 ({report.verdict})")
+    if report.raw_points and report.raw_points != report.ai_slop_score:
+        lines.append(f"Điểm thô     : {report.raw_points} (đã nén thang để phân biệt mức nặng)")
     m = report.metrics
     lines.append(
         f"Thống kê     : {m.word_count} từ | {m.sentence_count} câu | {m.paragraph_count} đoạn"
@@ -475,6 +607,16 @@ def format_lint_report(report: LintReport) -> str:
         f"{int(m.advice_sentence_ratio * 100)}% câu khuyên chung | "
         f"{m.connector_opener_count} câu mở bằng từ nối khuôn mẫu"
     )
+    lines.append(
+        f"Văn dịch     : {m.nominalization_count} cụm danh từ hóa ({m.nominalization_per_100}/100 từ) | "
+        f"{m.passive_count} cụm bị động ({m.passive_per_100}/100 từ) | "
+        f"{m.list_item_count} gạch đầu dòng"
+    )
+
+    if report.category_points:
+        lines.append("\n[!] Phân bổ điểm theo nhóm (điểm thô):")
+        for cat, pts in report.category_points.items():
+            lines.append(f"  - {CATEGORY_LABELS.get(cat, cat)}: {pts}")
 
     if report.rhythm_notes:
         lines.append("\n[!] Lưu ý về nhịp điệu & nhất quán:")

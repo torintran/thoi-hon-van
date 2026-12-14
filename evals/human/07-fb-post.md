@@ -1,0 +1,1 @@
+Cái máy giặt nhà mình vừa hỏng đúng hôm trời mưa cả ngày. Gọi thợ thì hẹn 2 ngày nữa mới tới, thành ra 4 người phải xoay 2 chậu quần áo bằng tay. Cười ra nước mắt. Đồ điện tử đúng là chỉ cần đúng một lúc là biết mặt nhau.
