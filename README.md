@@ -19,7 +19,7 @@
 
 ## Trước & Sau khi Thổi Hồn Văn
 
-| ❌ Bản nháp AI-Slop (Điểm AI-Slop: **61/100**) | ✅ Sau khi Thổi Hồn Văn (Điểm AI-Slop: **0/100**, dữ kiện: **ĐẠT**) |
+| ❌ Bản nháp AI-Slop (Điểm AI-Slop: **64/100**) | ✅ Sau khi Thổi Hồn Văn (Điểm AI-Slop: **0/100**, dữ kiện: **ĐẠT**) |
 |---|---|
 | *"Trong bối cảnh kỷ nguyên số phát triển như vũ bão hiện nay, không thể phủ nhận rằng viết blog đóng vai trò then chốt. Đây không phải là một sở thích đơn thuần — mà là hành trình đầy cảm hứng giúp bạn khai phá tiềm năng một cách liền mạch. Tóm lại, viết blog là kẻ thay đổi cuộc chơi giúp nâng tầm trải nghiệm nghề nghiệp của bạn!"* | *"Viết blog giúp ích cho sự nghiệp nhiều hơn người ta tưởng. Nó buộc bạn nghĩ cho rõ trước khi viết. Người khác đọc vào cũng biết bạn giỏi việc gì."* |
 
@@ -122,6 +122,7 @@ thv rewrite bai-nhap.md --voice giong-cua-toi --provider ollama --model qwen2.5:
 
 # Kiểm tra bảo toàn số liệu, ngày tháng, URL, code, tên riêng giữa 2 bản
 # (số liệu mới xuất hiện trong bản sửa cũng bị tính là TRƯỢT vì nghi bịa)
+# 1.000.000 = 1000000, 3,5 = 3.5, 1,5 triệu = 1.500.000 — khác cách viết không bị báo thiếu
 thv check-facts ban-goc.md ban-moi.md
 ```
 
@@ -131,8 +132,12 @@ thv check-facts ban-goc.md ban-moi.md
 - **Từ "nhựa", cấu trúc máy móc, văn dịch, định dạng ChatGPT, tàn dư chatbot**: bắt bằng hơn 20 luật regex tiếng Việt.
 - **Văn rỗng** (điểm mới từ v0.2.0): tỷ lệ câu có chi tiết cụ thể (con số, tên, trải nghiệm, mốc thời gian), tỷ lệ câu khuyên chung (*cần/nên/hãy/phải*), chuỗi câu mở bằng từ nối khuôn mẫu (*Ngoài ra, Bên cạnh đó, Điều này…*). Nhờ vậy một bài "sạch từ sáo" nhưng rỗng vẫn bị phát hiện.
 - **Nhịp câu & xưng hô**: độ biến thiên độ dài câu, tỷ lệ câu ngắn, nhảy đại từ.
+- **Văn dịch theo mật độ**: danh từ hóa (*sự phát triển… trong việc áp dụng…*), bị động kiểu Tây (*được thiết kế, được thực hiện, được triển khai*), lạm dụng danh sách in đậm. Chỉ trừ điểm khi dày, không trừ vì một lần xuất hiện.
+- **Thang điểm không bão hòa**: mỗi luật chỉ cộng tối đa 2 lần, và trên 50 điểm thô thì điểm được nén dần để vẫn phân biệt được bài "khá nặng" với bài "rất nặng" (trước đây mọi bài nặng đều dừng ở 100/100). Báo cáo in kèm điểm thô và phân bổ điểm theo nhóm để bạn biết con số đến từ đâu.
 
-Điểm linter là tín hiệu hỗ trợ, không phải máy phát hiện AI. Hãy kiểm tra lại độ chính xác trên chính dữ liệu của bạn bằng `python scripts/eval_linter.py` (xem `evals/README.md`).
+`thv check-facts` còn nêu **cảnh báo mềm** (không chặn): số chỗ phủ định giảm, mức khẳng định bị đẩy lên (*"có thể"* thành *"chắc chắn"*), mất gạch đầu dòng hoặc tiêu đề mục. Đây là những kiểu "thổi quá tay" mà chỉ so số liệu sẽ bỏ sót.
+
+Điểm linter là tín hiệu hỗ trợ, không phải máy phát hiện AI. Hãy kiểm tra lại độ chính xác trên chính dữ liệu của bạn bằng `python scripts/eval_linter.py` (xem `evals/README.md`). Script này chặn **cả hai chiều**: chấm oan người viết và bỏ lọt văn AI, nên CI sẽ đỏ nếu một thay đổi luật làm linter tệ đi.
 
 ---
 
