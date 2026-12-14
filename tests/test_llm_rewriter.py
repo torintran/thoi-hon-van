@@ -9,7 +9,7 @@ import urllib.error
 from unittest import mock
 
 from thoi_hon_van.llm import LLMClient, LLMConfig
-from thoi_hon_van.rewriter import rewrite_text
+from thoi_hon_van.rewriter import rewrite_text, sanitize_llm_output
 from thoi_hon_van.voice import load_voice
 
 
@@ -158,6 +158,58 @@ class TestRewriter(unittest.TestCase):
         self.assertEqual(res.rewritten, pass2_better)
         self.assertTrue(res.fact_check.passed)
         self.assertEqual(res.after_report.ai_slop_score, 0)
+
+
+class TestOutputSanitizer(unittest.TestCase):
+    def test_strips_markdown_fence(self) -> None:
+        raw = "```markdown\nDự án tăng 45% nhờ dùng đúng công cụ.\n```"
+        self.assertEqual(sanitize_llm_output(raw), "Dự án tăng 45% nhờ dùng đúng công cụ.")
+
+    def test_strips_assistant_prefix(self) -> None:
+        raw = "Dưới đây là bài viết đã được biên tập:\n\nDự án tăng 45% nhờ dùng đúng công cụ."
+        self.assertEqual(sanitize_llm_output(raw), "Dự án tăng 45% nhờ dùng đúng công cụ.")
+
+    def test_keeps_plain_text_untouched(self) -> None:
+        raw = "Dự án tăng 45% nhờ dùng đúng công cụ."
+        self.assertEqual(sanitize_llm_output(raw), raw)
+
+    def test_rewrite_result_is_sanitized(self) -> None:
+        profile = load_voice("tu-nhien-toi-gian")
+        llm = _SequenceLLM(["```markdown\nDự án tăng 45% nhờ dùng đúng công cụ.\n```"])
+        res = rewrite_text("Dự án tăng 45% nhờ công cụ này.", profile, llm=llm, two_pass=False)  # type: ignore[arg-type]
+        self.assertEqual(res.rewritten, "Dự án tăng 45% nhờ dùng đúng công cụ.")
+
+    def test_empty_llm_output_raises(self) -> None:
+        profile = load_voice("tu-nhien-toi-gian")
+        with self.assertRaises(RuntimeError):
+            rewrite_text("Dự án tăng 45% nhờ công cụ này.", profile, llm=_SequenceLLM([""]), two_pass=False)  # type: ignore[arg-type]
+
+
+class _TempCapturingLLM(_SequenceLLM):
+    def __init__(self, responses: list[str]) -> None:
+        super().__init__(responses)
+        self.temperatures: list[float] = []
+
+    def complete(self, system_prompt: str, user_prompt: str, temperature: float = 0.7) -> str:
+        self.temperatures.append(temperature)
+        return super().complete(system_prompt, user_prompt, temperature)
+
+
+class TestCriticTemperature(unittest.TestCase):
+    def test_second_pass_never_increases_temperature(self) -> None:
+        profile = load_voice("tu-nhien-toi-gian")
+        llm = _TempCapturingLLM(
+            [
+                "Dự án tăng 45% nhờ công cụ này.",
+                "Dự án tăng 45% nhờ dùng đúng công cụ.",
+            ]
+        )
+        rewrite_text(  # type: ignore[arg-type]
+            "Dự án tăng 45% nhờ công cụ này.", profile, llm=llm, two_pass=True, temperature=0.1
+        )
+        self.assertEqual(len(llm.temperatures), 2)
+        self.assertLessEqual(llm.temperatures[1], llm.temperatures[0])
+        self.assertEqual(llm.temperatures[1], 0.0)
 
 
 if __name__ == "__main__":

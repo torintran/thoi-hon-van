@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -37,6 +38,31 @@ CRITIC_INSTRUCTIONS = """Đọc bản nháp như một biên tập viên khó t�
 - So với BẢN GỐC: chi tiết nào bản nháp có mà bản gốc không có (giai thoại, con số, tần suất, tên, trích dẫn) thì xóa.
 - Khôi phục mọi dữ kiện gốc bị thiếu và giữ đúng mức độ khẳng định gốc.
 - Giữ đúng Voice Profile. Chỉ trả về bản cuối cùng."""
+
+# Model hay bọc bài trong ```markdown hoặc thêm câu rào đón dù đã dặn "chỉ trả văn bản".
+_FENCED_OUTPUT_RE = re.compile(
+    r"\A```[ \t]*(?:markdown|md|text|vietnamese|vi)?[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*\Z",
+    re.IGNORECASE,
+)
+_ASSISTANT_PREFIX_RE = re.compile(
+    r"\A\s*(?:"
+    r"dưới đây là\s+(?:bài viết|bản|đoạn|nội dung)[^\n:]{0,80}:"
+    r"|bản\s+(?:đã\s+)?(?:biên tập|thổi hồn|hoàn chỉnh)[^\n:]{0,40}:"
+    r")\s*\n+",
+    re.IGNORECASE,
+)
+
+
+def sanitize_llm_output(text: str) -> str:
+    """Gỡ markdown fence và câu rào đón mà model tự thêm vào đầu ra."""
+    out = (text or "").replace("\r\n", "\n").strip()
+    if not out:
+        return ""
+    fenced = _FENCED_OUTPUT_RE.match(out)
+    if fenced:
+        out = fenced.group(1).strip()
+    out = _ASSISTANT_PREFIX_RE.sub("", out, count=1).strip()
+    return out
 
 
 @dataclass
@@ -82,7 +108,13 @@ def rewrite_text(
         f"VĂN BẢN GỐC CẦN THỔI HỒN:\n---\n{text}\n---"
     )
 
-    draft = llm.complete(system_prompt=system_prompt, user_prompt=user_prompt_pass1, temperature=temperature)
+    draft = sanitize_llm_output(
+        llm.complete(system_prompt=system_prompt, user_prompt=user_prompt_pass1, temperature=temperature)
+    )
+    if not draft:
+        raise RuntimeError(
+            "LLM trả về nội dung rỗng sau khi làm sạch. Kiểm tra lại provider/model rồi thử lại."
+        )
     passes_used = 1
 
     after_report = lint_text(draft)
@@ -122,7 +154,13 @@ def rewrite_text(
             + f"\n\nBẢN GỐC ĐỂ ĐỐI CHIẾU DỮ KIỆN:\n---\n{text}\n---\n\n"
             + f"BẢN NHÁP LƯỢT 1 CẦN TINH CHỈNH:\n---\n{draft}\n---"
         )
-        polished = llm.complete(system_prompt=system_prompt, user_prompt=polish_prompt, temperature=max(0.4, temperature - 0.15))
+        polished = sanitize_llm_output(
+            llm.complete(
+                system_prompt=system_prompt,
+                user_prompt=polish_prompt,
+                temperature=max(0.0, temperature - 0.15),
+            )
+        )
         passes_used = 2
         if polished:
             p2_report = lint_text(polished)
