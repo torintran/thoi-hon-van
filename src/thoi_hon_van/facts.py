@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import asdict, dataclass, field
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 URL_RE = re.compile(r"https?://[^\s)\]>\"']+")
@@ -37,6 +38,8 @@ class FactCheckResult:
     added_numbers: list[str]
     missing_names: list[str] = field(default_factory=list)
     added_names: list[str] = field(default_factory=list)
+    # Cảnh báo mềm: không chặn (passed) nhưng cần người viết xem lại.
+    warnings: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -112,20 +115,192 @@ def _normalize_number(token: str) -> str:
     return norm
 
 
-def _extract_numbers(text_without_dates: str) -> set[str]:
+# Đơn vị quy đổi được sang giá trị tuyệt đối: "1,5 triệu" == "1.500.000".
+_UNIT_MULTIPLIERS: dict[str, int] = {
+    "triệu": 10**6,
+    "tr": 10**6,
+    "tỷ": 10**9,
+    "tỉ": 10**9,
+    "nghìn": 10**3,
+    "ngàn": 10**3,
+    "k": 10**3,
+}
+# Đơn vị đồng nghĩa, gộp về một nhãn chung để không báo oan khi đổi cách viết.
+_UNIT_ALIASES: dict[str, str] = {
+    "đ": "vnd",
+    "đồng": "vnd",
+    "vnd": "vnd",
+    "usd": "usd",
+}
+_NUMBER_PIECES_RE = re.compile(r"(?P<sign>[-+]?)(?P<currency>\$?)(?P<core>\d[\d.,]*)(?P<unit>.*)")
+
+# Sau "triệu/tỷ/nghìn" thường còn đơn vị tiền đi kèm ("1,5 triệu đồng").
+# Chỉ gắn các đơn vị mà NUMBER_UNIT_RE cũng nhận, để hai kiểu viết ra cùng một khóa.
+_TRAILING_UNIT_RE = re.compile(r"\s*(đồng|vnd|đ|usd)\b", re.IGNORECASE)
+
+
+def _split_unit(unit: str) -> tuple[int, str]:
+    """Tách đơn vị thành (hệ số quy đổi, nhãn đơn vị còn lại)."""
+    for name in sorted(_UNIT_MULTIPLIERS, key=len, reverse=True):
+        if unit.startswith(name):
+            rest = unit[len(name) :]
+            return _UNIT_MULTIPLIERS[name], _UNIT_ALIASES.get(rest, rest)
+    return 1, _UNIT_ALIASES.get(unit, unit)
+
+
+def _parse_numeric_core(core: str) -> Decimal | None:
+    """Đọc phần chữ số, tự phân biệt dấu hàng nghìn và dấu thập phân.
+
+    Hỗ trợ cả kiểu Việt (1.000.000 / 3,5) lẫn kiểu Anh (1,000,000 / 3.5) để cùng
+    một con số viết hai kiểu không bị coi là "mất dữ kiện".
+    """
+    has_dot = "." in core
+    has_comma = "," in core
+    try:
+        if has_dot and has_comma:
+            if core.rfind(".") > core.rfind(","):
+                core = core.replace(",", "")
+            else:
+                core = core.replace(".", "").replace(",", ".")
+        elif has_dot or has_comma:
+            sep = "." if has_dot else ","
+            parts = core.split(sep)
+            tail = parts[1:]
+            # Một dấu ngăn cách, nhóm cuối đúng 3 chữ số -> dấu hàng nghìn (1.000 / 1,000).
+            if len(tail) > 1 or all(len(part) == 3 for part in tail):
+                core = "".join(parts)
+            else:
+                core = f"{parts[0]}.{tail[0]}"
+        return Decimal(core)
+    except (InvalidOperation, ValueError, IndexError):
+        return None
+
+
+def _format_decimal(value: Decimal) -> str:
+    """In số thập phân không dùng ký hiệu mũ (1E+6 -> 1000000)."""
+    text = format(value.normalize(), "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def _canonical_number(token: str) -> str:
+    """Khóa so sánh cho một con số: giá trị + đơn vị, đã quy đổi đơn vị đồng nghĩa."""
+    compact = re.sub(r"\s+", "", token.strip().lower())
+    match = _NUMBER_PIECES_RE.fullmatch(compact)
+    if not match:
+        return compact
+    value = _parse_numeric_core(match.group("core"))
+    if value is None:
+        return compact
+    if match.group("sign") == "-":
+        value = -value
+    multiplier, unit = _split_unit(match.group("unit"))
+    value *= multiplier
+    if match.group("currency"):
+        unit = "usd" if not unit or unit == "usd" else f"usd{unit}"
+    return f"{_format_decimal(value)}|{unit}"
+
+
+def _extract_numbers(text_without_dates: str) -> dict[str, str]:
+    """Trả về {khóa chuẩn hóa: cách viết gốc} để so sánh mà vẫn báo cáo dễ đọc."""
     # Bỏ URL trước khi trích xuất số đứng độc lập
     cleaned = URL_RE.sub(" ", text_without_dates)
-    return {_normalize_number(m.group(0)) for m in NUMBER_UNIT_RE.finditer(cleaned)}
+    numbers: dict[str, str] = {}
+    for match in NUMBER_UNIT_RE.finditer(cleaned):
+        token = match.group(0)
+        pieces = _NUMBER_PIECES_RE.fullmatch(re.sub(r"\s+", "", token))
+        if pieces and _UNIT_MULTIPLIERS.get(pieces.group("unit")):
+            trailing = _TRAILING_UNIT_RE.match(cleaned, match.end())
+            if trailing:
+                token = f"{token} {trailing.group(1)}"
+        display = _normalize_number(token)
+        numbers.setdefault(_canonical_number(token), display)
+    return numbers
 
 
 # Chỗ trống để tác giả tự điền, ví dụ "[Thêm: ví dụ thật của bạn]", không phải dữ kiện.
 PLACEHOLDER_RE = re.compile(r"\[(?:Thêm|Them|TODO)[^\]]*\]", re.IGNORECASE)
 _NAME_WORD_RE = re.compile(r"[A-Za-zÀ-ỹ0-9]+(?:[-'.][A-Za-zÀ-ỹ0-9]+)*")
-_SENTENCE_BREAK_RE = re.compile(r"[.!?:;\n…]\s*$")
+
+
+# --- Cảnh báo mềm: đổi cấu trúc / đổi mức độ khẳng định ---
+_NEGATION_RE = re.compile(r"\b(?:không|chưa|chẳng|chả|đừng)\b", re.IGNORECASE)
+# Thành ngữ có "không" nhưng không phải phủ định nghĩa; bỏ qua để không báo oan.
+_NEGATION_IDIOMS: tuple[str, ...] = (
+    "không thể phủ nhận",
+    "không thể chối cãi",
+    "không ngừng",
+    "không chỉ",
+    "không những",
+    "không kém",
+)
+_HEDGE_RE = re.compile(
+    r"\b(?:có thể|có lẽ|có khả năng|ước tính|ước chừng|khoảng chừng|khoảng|chừng|"
+    r"tương đối|phần nào|hình như|dường như|theo tôi|theo mình)\b",
+    re.IGNORECASE,
+)
+_CERTAINTY_RE = re.compile(
+    r"\b(?:chắc chắn|chắc hẳn|chắc là|hoàn toàn|tuyệt đối|luôn luôn|100%|không thể sai)\b",
+    re.IGNORECASE,
+)
+_LIST_ITEM_RE = re.compile(r"(?m)^\s*(?:[-*+•]|\d{1,2}[.)])\s+\S")
+_HEADING_RE = re.compile(r"(?m)^#{1,6}\s+\S")
+
+
+def _count_markers(text: str, pattern: re.Pattern[str], ignore: tuple[str, ...] = ()) -> int:
+    lowered = text.lower()
+    for phrase in ignore:
+        lowered = lowered.replace(phrase, " ")
+    return len(pattern.findall(lowered))
+
+
+def _collect_warnings(original: str, rewritten: str) -> list[str]:
+    warnings: list[str] = []
+
+    orig_neg = _count_markers(original, _NEGATION_RE, _NEGATION_IDIOMS)
+    new_neg = _count_markers(rewritten, _NEGATION_RE, _NEGATION_IDIOMS)
+    if new_neg < orig_neg:
+        warnings.append(
+            f"Số chỗ phủ định giảm ({orig_neg} -> {new_neg}). Kiểm tra xem có vô tình đảo nghĩa câu gốc không."
+        )
+
+    orig_hedge = _count_markers(original, _HEDGE_RE)
+    new_hedge = _count_markers(rewritten, _HEDGE_RE)
+    orig_certain = _count_markers(original, _CERTAINTY_RE)
+    new_certain = _count_markers(rewritten, _CERTAINTY_RE)
+    if new_hedge < orig_hedge and new_certain > orig_certain:
+        warnings.append(
+            f"Mức độ khẳng định bị đẩy lên: bản gốc có {orig_hedge} chỗ rào đón "
+            f"(\"có thể\", \"khoảng\"...), bản mới còn {new_hedge} và thêm {new_certain - orig_certain} "
+            "chỗ khẳng định tuyệt đối. Giữ đúng độ chắc chắn của bản gốc."
+        )
+
+    orig_items = len(_LIST_ITEM_RE.findall(original))
+    new_items = len(_LIST_ITEM_RE.findall(rewritten))
+    if orig_items >= 3 and new_items < orig_items:
+        warnings.append(
+            f"Mất gạch đầu dòng: bản gốc có {orig_items} mục, bản mới còn {new_items}. "
+            "Nếu không chủ ý gộp thành đoạn, hãy giữ đủ danh sách."
+        )
+
+    orig_headings = len(_HEADING_RE.findall(original))
+    new_headings = len(_HEADING_RE.findall(rewritten))
+    if orig_headings >= 2 and new_headings < orig_headings:
+        warnings.append(
+            f"Mất tiêu đề mục: bản gốc có {orig_headings}, bản mới còn {new_headings}. "
+            "Giữ nguyên cấu trúc phân cấp của bài."
+        )
+
+    return warnings
 
 
 def _extract_names(text: str) -> set[str]:
-    """Trích tên riêng: chuỗi từ viết hoa nằm giữa câu (không tính từ đầu câu vốn luôn viết hoa)."""
+    """Trích tên riêng: chuỗi từ viết hoa nằm giữa câu (không tính từ đầu câu vốn luôn viết hoa).
+
+    Duyệt một lượt, giữ trạng thái ký tự có nghĩa cuối cùng thay vì cắt tiền tố
+    của cả văn bản cho từng từ (bản cũ là O(n²), 30 KB mất hơn 1 giây).
+    """
     cleaned = FENCED_CODE_RE.sub(" ", text)
     cleaned = INLINE_CODE_RE.sub(" ", cleaned)
     cleaned = URL_RE.sub(" ", cleaned)
@@ -133,17 +308,20 @@ def _extract_names(text: str) -> set[str]:
     names: set[str] = set()
     current: list[str] = []
     prev_end = 0
+    last_significant = ""
     for match in _NAME_WORD_RE.finditer(cleaned):
+        gap = cleaned[prev_end : match.start()]
+        for char in gap:
+            if not char.isspace():
+                last_significant = char
         word = match.group(0)
-        before = cleaned[: match.start()]
-        stripped = before.rstrip()
         at_sentence_start = (
-            not stripped
-            or bool(_SENTENCE_BREAK_RE.search(before))
-            or stripped.endswith(("-", "*", "#", ">", "\"", "“", "(", "[", "|"))
+            last_significant == ""
+            or last_significant in ".!?:;\n…"
+            or last_significant in "-*#>\"“([|"
         )
         is_cap = word[:1].isupper()
-        joins_previous = bool(current) and cleaned[prev_end : match.start()] in (" ", "")
+        joins_previous = bool(current) and gap in (" ", "")
         if is_cap and not at_sentence_start and (not current or joins_previous):
             current.append(word)
         else:
@@ -151,6 +329,7 @@ def _extract_names(text: str) -> set[str]:
                 names.add(" ".join(current))
             current = [word] if is_cap and not at_sentence_start else []
         prev_end = match.end()
+        last_significant = word[-1]
     if current:
         names.add(" ".join(current))
     return {n for n in names if len(n) >= 2}
@@ -175,8 +354,8 @@ def check_facts(original: str, rewritten: str) -> FactCheckResult:
 
     orig_nums = _extract_numbers(orig_no_dates)
     new_nums = _extract_numbers(new_no_dates)
-    missing_numbers = sorted(orig_nums - new_nums)
-    added_numbers = sorted(new_nums - orig_nums)
+    missing_numbers = sorted(orig_nums[key] for key in orig_nums.keys() - new_nums.keys())
+    added_numbers = sorted(new_nums[key] for key in new_nums.keys() - orig_nums.keys())
 
     new_lower = new_norm.lower()
     orig_lower = orig_norm.lower()
@@ -194,6 +373,7 @@ def check_facts(original: str, rewritten: str) -> FactCheckResult:
         added_numbers=added_numbers,
         missing_names=missing_names,
         added_names=added_names,
+        warnings=_collect_warnings(orig_norm, new_norm),
     )
 
 
@@ -215,4 +395,8 @@ def format_fact_report(result: FactCheckResult) -> str:
         lines.append(f"  - Số liệu mới xuất hiện (có thể là bịa, cần xem lại): {', '.join(result.added_numbers)}")
     if result.added_names:
         lines.append(f"  - Tên riêng mới xuất hiện (cần xem lại): {', '.join(result.added_names)}")
+    if result.warnings:
+        lines.append("  Cảnh báo mềm (không chặn, nhưng nên xem lại):")
+        for warning in result.warnings:
+            lines.append(f"    • {warning}")
     return "\n".join(lines)

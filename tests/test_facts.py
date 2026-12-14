@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unicodedata
 import unittest
+from pathlib import Path
 
 from thoi_hon_van.facts import check_facts
 
@@ -82,6 +83,88 @@ class TestFactGuard(unittest.TestCase):
         rewritten = unicodedata.normalize("NFC", "Tốn chừng 1.000.000 đồng trong 2 ngày.")
         res = check_facts(orig, rewritten)
         self.assertTrue(res.passed)
+
+
+class TestNumberNormalization(unittest.TestCase):
+    """Cùng một con số viết kiểu khác nhau không được báo là mất dữ kiện."""
+
+    def test_thousands_separator_equals_plain_digits(self) -> None:
+        res = check_facts("Doanh thu đạt 1.000.000 đồng.", "Doanh thu đạt 1000000 đồng.")
+        self.assertTrue(res.passed, res.missing_numbers + res.added_numbers)
+
+    def test_decimal_comma_equals_decimal_dot(self) -> None:
+        res = check_facts("Giá 3,5 triệu đồng.", "Giá 3.5 triệu đồng.")
+        self.assertTrue(res.passed, res.missing_numbers + res.added_numbers)
+
+    def test_multiplier_unit_equals_expanded_value(self) -> None:
+        for orig, new in (
+            ("Giá 1,5 triệu đồng.", "Giá 1.500.000 đồng."),
+            ("Có 2 triệu người.", "Có 2.000.000 người."),
+            ("Doanh thu 50tr.", "Doanh thu 50.000.000."),
+        ):
+            res = check_facts(orig, new)
+            self.assertTrue(res.passed, f"{orig} -> {new}: {res.missing_numbers} {res.added_numbers}")
+
+    def test_real_change_still_detected(self) -> None:
+        res = check_facts("Doanh thu 1.000.000 đồng.", "Doanh thu 900.000 đồng.")
+        self.assertFalse(res.passed)
+        self.assertEqual(res.missing_numbers, ["1.000.000 đồng"])
+        self.assertEqual(res.added_numbers, ["900.000 đồng"])
+
+    def test_currency_symbol_is_not_dropped_silently(self) -> None:
+        res = check_facts("Giá $50.", "Giá 50.")
+        self.assertFalse(res.passed)
+        self.assertIn("$50", res.missing_numbers)
+
+
+class TestSoftWarnings(unittest.TestCase):
+    """Cảnh báo mềm: không chặn nhưng phải nêu ra để người viết tự kiểm tra."""
+
+    def test_negation_dropped_warns(self) -> None:
+        res = check_facts("Sản phẩm không hỗ trợ Windows.", "Sản phẩm hỗ trợ Windows.")
+        self.assertTrue(res.passed)
+        self.assertTrue(any("phủ định" in w for w in res.warnings))
+
+    def test_negation_idiom_does_not_warn(self) -> None:
+        res = check_facts(
+            "Không thể phủ nhận rằng công cụ này nhanh.",
+            "Công cụ này nhanh thật.",
+        )
+        self.assertEqual(res.warnings, [])
+
+    def test_certainty_escalation_warns(self) -> None:
+        res = check_facts("Có thể tăng 10%.", "Chắc chắn tăng 10%.")
+        self.assertTrue(res.passed)
+        self.assertTrue(any("khẳng định" in w for w in res.warnings))
+
+    def test_dropped_list_and_headings_warn(self) -> None:
+        res = check_facts("Gồm:\n- A\n- B\n- C", "Gồm A, B và C.")
+        self.assertTrue(any("gạch đầu dòng" in w for w in res.warnings))
+        res = check_facts("## Một\n\n## Hai\n\nnội dung", "Một hai nội dung")
+        self.assertTrue(any("tiêu đề" in w for w in res.warnings))
+
+    def test_faithful_rewrite_has_no_warnings(self) -> None:
+        res = check_facts(
+            "Ngày 12/05/2025, báo cáo cho thấy 68% người dùng giảm lỗi.",
+            "Hôm 12/05/2025, báo cáo ghi nhận 68% người dùng đã giảm lỗi.",
+        )
+        self.assertEqual(res.warnings, [])
+
+
+class TestFactCheckPerformance(unittest.TestCase):
+    def test_large_document_is_linear_enough(self) -> None:
+        """Bản cũ là O(n²) trong _extract_names: 32 KB mất hơn 1 giây."""
+        import time
+
+        from thoi_hon_van.facts import check_facts as check
+
+        root = Path(__file__).resolve().parent.parent
+        sample = (root / "examples" / "sample_ai_slop.md").read_text(encoding="utf-8")
+        big = sample * 30
+        start = time.perf_counter()
+        check(big, big)
+        elapsed = time.perf_counter() - start
+        self.assertLess(elapsed, 0.6, f"check_facts quá chậm trên văn bản lớn: {elapsed:.2f}s")
 
 
 if __name__ == "__main__":
