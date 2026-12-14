@@ -41,3 +41,8 @@ where = ["src"]
 [tool.setuptools.package-data]
 "thoi_hon_van.presets" = ["*.json"]
 "thoi_hon_van.bundled_skills" = ["plugin.json", "skills/*/SKILL.md", "skills/*/references/*.md"]
+
+[tool.pytest.ini_options]
+# Cho phép chạy `python -m pytest` ngay trong repo mà không cần `pip install -e .`
+testpaths = ["tests"]
+pythonpath = ["src"]

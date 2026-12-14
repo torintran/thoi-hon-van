@@ -22,8 +22,19 @@ git clone https://github.com/<your-username>/thoi-hon-van.git
 cd thoi-hon-van
 
 # 2. Chạy toàn bộ unit tests trước khi mở PR
+# Cách nhanh nhất (không cần cài package; pyproject.toml đã trỏ pythonpath = src):
+python -m pytest -q
+# Hoặc dùng unittest chuẩn thư viện:
 # PowerShell:
 $env:PYTHONPATH="src"; python -m unittest discover -s tests -v
 # macOS / Linux:
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
+
+Trước khi mở PR, chạy thêm bộ đo linter để chắc không làm tăng chấm oan / bỏ lọt:
+
+```bash
+python scripts/eval_linter.py
+```
+
+Nếu sửa skill trong `skills/`, nhớ copy sang `src/thoi_hon_van/bundled_skills/skills/` — test `tests/test_skill_sync.py` sẽ báo đỏ nếu hai bên lệch nhau.
