@@ -47,6 +47,7 @@ LLM rất nghiện liệt kê đúng 3 tính từ hoặc 3 cụm song song:
 ### 3.1. Danh từ hóa nặng nề
 - **Văn dịch**: *"Sự thực hiện của việc tối ưu hóa quy trình đã dẫn đến sự gia tăng đáng kể về năng suất."*
 - **Thuần Việt**: *"Sửa lại quy trình xong, cả nhóm làm nhanh hơn thấy rõ."*
+- **Chuỗi danh từ hóa** (dấu hiệu nặng nhất, hay bị bỏ sót): *"Sự phát triển của thị trường trong việc áp dụng công nghệ nhằm mục đích tối ưu chi phí vận hành"* → *"Thị trường áp dụng công nghệ để cắt chi phí vận hành"*. Quy tắc: gặp *"sự/việc ... trong việc ... nhằm mục đích ..."* thì tìm động từ chính và viết lại thành câu chủ động.
 
 ### 3.2. Câu bị động kiểu tiếng Anh
 - **Văn dịch**: *"Tính năng này được thiết kế để mang lại trải nghiệm tốt nhất cho người dùng."*

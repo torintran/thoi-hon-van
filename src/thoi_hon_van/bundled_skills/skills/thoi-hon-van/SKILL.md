@@ -1,7 +1,7 @@
 ---
 name: thoi-hon-van
 description: Thổi hồn văn thuần Việt cho bài blog, bài chia sẻ, bản nháp AI. Diệt sạch AI-slop, khử văn dịch (translationese), bổ sung chất liệu thật và tạo nhịp điệu tự nhiên như người Việt viết thật, không bịa trải nghiệm hay số liệu. Dùng khi người dùng muốn viết lại, biên tập, "humanize", làm bài bớt giọng AI / bớt giống ChatGPT, hoặc viết blog tiếng Việt nghe như người thật. Hỗ trợ 5 giọng có sẵn và Voice Clone ngay trong chat, không cần Python.
-version: 1.2.0
+version: 1.3.0
 ---
 
 # Thổi Hồn Văn — Biên tập văn bản thuần Việt (Zero-Setup)
@@ -62,3 +62,15 @@ Văn AI đời mới thường không dùng từ "nhựa" nào cả mà vẫn l�
 5. **Xuất bản hoàn chỉnh**:
    - **Mặc định**: Chỉ trả về **bản văn đã thổi hồn**, sẵn sàng copy đăng (không thêm lời rào đón hay kết kiểu chatbot, không có chỗ trống `[Thêm: …]` trừ khi người dùng bật chế độ đánh dấu).
    - **Nếu người dùng yêu cầu giải thích / audit**: Đính kèm danh sách ngắn các vết AI-slop đã gỡ bỏ ở cuối.
+
+## Guardrail: đừng thổi quá tay
+
+Thổi hồn là *trả bài về giọng người*, không phải *viết lại thành bài khác*. Trước khi trả kết quả, tự kiểm 5 điểm sau:
+
+1. **Giữ cấu trúc của bài**: số tiêu đề, thứ tự mục, gạch đầu dòng, bảng, khối code, công thức. Chỉ gộp danh sách khi người dùng nói rõ là muốn viết lại thành đoạn văn. Không đổi tiêu đề trung tính thành tiêu đề giật tít nếu người dùng không yêu cầu.
+2. **Giữ đúng mức độ khẳng định**: bản gốc viết *"có thể", "ước tính", "khoảng", "phần nào"* thì bản mới cũng phải giữ độ dè dặt đó. Tuyệt đối không tự nâng thành *"chắc chắn", "hoàn toàn", "100%"*. Ngược lại, đừng hạ một khẳng định có căn cứ thành "có lẽ".
+3. **Không đổi nghĩa để câu hay hơn**: giữ nguyên phủ định (*không, chưa, chẳng*), điều kiện (*nếu, khi, trừ khi*) và quan hệ nhân quả. Bỏ một chữ "không" là đảo nghĩa cả câu.
+4. **Không thổi quá tay**: không biến văn bản trang trọng thành văn nói suồng sã, không chèn tiếng lóng vào email công việc, không thêm từ đệm dày đặc để "giống người". Giữ nguyên thuật ngữ chuyên ngành, tên sản phẩm và cách gọi mà tác giả đã chọn. Bài nghiêm túc thì nhịp điệu được phép đều hơn bài tâm sự.
+5. **Kiểm tra idempotency**: đọc lại bản vừa viết và tự hỏi *"nếu thổi hồn thêm lần nữa, mình có phải sửa nhiều không?"*. Nếu còn 3 câu trở lên phải viết lại, nghĩa là lượt đầu chưa xong — sửa nốt trước khi trả bài. Bản tốt thường gần như đứng yên khi chạy lại.
+
+> Nếu môi trường có CLI `thv`: chạy `thv lint` để xem điểm và `thv check-facts ban-goc.md ban-moi.md` để soát số liệu, ngày tháng, tên riêng, phủ định và cấu trúc danh sách bị rơi. Cảnh báo mềm của `check-facts` (phủ định giảm, khẳng định bị đẩy lên, mất gạch đầu dòng) là chỗ rất dễ thổi quá tay.
