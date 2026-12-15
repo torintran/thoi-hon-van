@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "thoi-hon-van"
-version = "0.2.0"
+version = "0.3.0"
 description = "Thổi hồn văn thuần Việt: Bộ Agent Skills, Linter diệt AI-slop và CLI cá nhân hóa giọng văn (Voice Clone) cho người viết tiếng Việt."
 readme = "README.md"
 license = { text = "MIT" }

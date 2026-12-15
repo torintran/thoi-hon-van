@@ -1,8 +1,11 @@
 # Changelog
 
-## Chưa phát hành
+## 0.3.0
 
-### Linter
+### Linter & Stylometrics
+- Pre-compile toàn bộ regex, tách câu 1 lượt (hỗ trợ semver `0.2.0`, viết tắt `TP.`/`TS.`/`PGS.`/`v.v.`, dấu `…`), tra cứu dòng bằng `bisect_right`, mask URL song song code block.
+- Giảm chấm oan: miễn trừ `thực sự`, `sự cố`/`sự nghiệp`/`sự đời`, đại từ phản thân (`tự mình`/`một mình`/`hết mình`), gạch ngang thoại đầu dòng (`^— `), sửa đếm trùng tiểu từ (`hẳn là`/`hẳn`) và trừ điểm kép em-dash/bold-label.
+- Thêm luật độ chính xác cao (`ai-framing-cliche`, `cadence-contrast-formula`, `trans-passive-by`, `trans-calque-connector`), tổng quát hóa `cadence-not-x-but-y`, chuẩn hóa nhịp câu theo **CV (`std / avg`)**, và bổ sung chỉ số tham khảo `root_ttr`, `paragraph_length_std`.
 - Sửa lỗi nhận diện **"chất liệu"**: đại từ ngôi thứ nhất ("mình/tôi") không còn tự động được coi là chi tiết cụ thể. Nhờ vậy bài rỗng kiểu *"Mình tin rằng… Mình thấy rằng…"* không còn được chấm là "rất tự nhiên". Bổ sung tín hiệu cụ thể: số đếm viết bằng chữ ("nửa tiếng", "ba dòng"), số thứ tự ("cách thứ ba"), mốc thời gian ("có hôm", "đợt đó").
 - **Thang điểm không bão hòa**: mỗi luật chỉ cộng tối đa 2 lần; trên 50 điểm thô thì điểm được nén dần. Báo cáo in thêm điểm thô và phân bổ điểm theo nhóm.
 - Thêm tín hiệu **văn dịch theo mật độ**: danh từ hóa (*sự phát triển… trong việc áp dụng…*), bị động kiểu Tây (*được thiết kế, được thực hiện, được triển khai*), lạm dụng danh sách in đậm. Bổ sung 2 luật `trans-nominalization-chain` và `trans-purpose-formal`, nhờ đó câu *"Sự phát triển của thị trường trong việc áp dụng công nghệ nhằm mục đích tối ưu chi phí…"* không còn bị 0 điểm.
