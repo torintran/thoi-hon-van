@@ -5,15 +5,24 @@ from __future__ import annotations
 import importlib.resources as importlib_resources
 import json
 import re
+from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from thoi_hon_van.linter import analyze_metrics, split_paragraphs
+from thoi_hon_van.linter import WORD_RE, analyze_metrics, split_paragraphs, split_sentences, strip_non_prose
+from thoi_hon_van.patterns import CONNECTOR_OPENER_RE, PARTICLES_RE
 
 if TYPE_CHECKING:
     from thoi_hon_van.llm import LLMClient
 
 PROFILE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+_EMOJI_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+_OPENER_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "và", "của", "là", "có", "trong", "cho", "với", "để", "từ", "đến",
+        "các", "những", "một", "này", "đó", "khi", "nếu", "thì", "mà", "nhưng",
+    }
+)
 
 
 def validate_profile_id(profile_id: str) -> str:
@@ -152,20 +161,104 @@ def load_voice(name_or_path: str) -> dict[str, Any]:
     )
 
 
-def _pick_sample_anchors(texts: list[str], max_anchors: int = 3) -> list[str]:
-    """Chọn 2-3 đoạn văn giàu thần thái nhất (độ dài vừa phải 35-110 từ) làm mẫu neo."""
+def _extract_offline_signature_phrases(text: str, max_phrases: int = 6) -> list[str]:
+    """Trích cụm từ cửa miệng / lối mở câu đặc trưng hoàn toàn offline (zero-dependency)."""
+    lower_prose = strip_non_prose(text).lower()
+    particle_counts: Counter[str] = Counter(PARTICLES_RE.findall(lower_prose))
+
     candidates: list[tuple[int, str]] = []
-    for text in texts:
-        for para in split_paragraphs(text):
-            words = para.split()
-            n = len(words)
-            if 30 <= n <= 120 and not para.lstrip().startswith(("-", "*", "1.", ">")):
-                # Ưu tiên đoạn gần mức 65 từ
-                distance = abs(n - 65)
-                candidates.append((distance, para.strip()))
-    candidates.sort(key=lambda item: item[0])
+    # Ưu tiên tiểu từ tình thái đa từ (thật ra, cơ mà, nói thật...) xuất hiện từ 2 lần
+    # hoặc 1 lần nếu văn bản ngắn (< 400 từ).
+    min_particle_freq = 2 if len(WORD_RE.findall(lower_prose)) >= 400 else 1
+    for phrase, count in particle_counts.most_common():
+        if count >= min_particle_freq and (" " in phrase or count >= 3):
+            candidates.append((count * 3, phrase))
+
+    # Bổ sung lối mở câu 2-3 từ lặp lại tự nhiên (bỏ qua từ nối khuôn mẫu AI & cụm toàn hư từ)
+    opener_counts: Counter[str] = Counter()
+    for sent in split_sentences(text):
+        lower_sent = sent.lower().lstrip("\"“'([ ")
+        if CONNECTOR_OPENER_RE.match(lower_sent):
+            continue
+        words = WORD_RE.findall(lower_sent)
+        if len(words) < 4:
+            continue
+        for k in (3, 2):
+            gram = words[:k]
+            if any(w not in _OPENER_STOPWORDS for w in gram):
+                opener_counts[" ".join(gram)] += 1
+
+    for opener, count in opener_counts.most_common(12):
+        if count >= 2:
+            candidates.append((count * 2, opener))
+
+    candidates.sort(key=lambda item: (-item[0], -len(item[1]), item[1]))
     chosen: list[str] = []
-    for _, para in candidates:
+    for _, phrase in candidates:
+        # Tránh thêm cụm con đã nằm trong cụm dài hơn vừa chọn
+        if any(phrase in existing or existing in phrase for existing in chosen):
+            continue
+        chosen.append(phrase)
+        if len(chosen) >= max_phrases:
+            break
+    return chosen
+
+
+def _pick_sample_anchors(
+    texts: list[str],
+    max_anchors: int = 3,
+    dominant_self: str = "không rõ",
+) -> list[str]:
+    """Chọn 2-3 đoạn văn giàu thần thái nhất (30-120 từ), ưu tiên đa dạng nguồn bài mẫu."""
+    # (score, file_idx, para_text)
+    candidates: list[tuple[float, int, str]] = []
+    for file_idx, text in enumerate(texts):
+        for para in split_paragraphs(text):
+            stripped = para.strip()
+            if stripped.startswith(("-", "*", "+", "1.", ">", "```", "~~~")):
+                continue
+            prose_para = strip_non_prose(stripped)
+            words = WORD_RE.findall(prose_para)
+            n = len(words)
+            if not (30 <= n <= 120):
+                continue
+
+            # Điểm độ dài gần mức lý tưởng ~65 từ
+            score = max(0.0, 20.0 - abs(n - 65) * 0.3)
+
+            # Điểm giàu thần thái: tiểu từ tình thái, biến thiên nhịp câu, xưng hô & dấu câu tự nhiên
+            lower_para = prose_para.lower()
+            particle_hits = len(PARTICLES_RE.findall(lower_para))
+            score += min(3, particle_hits) * 3.0
+
+            sents = split_sentences(prose_para)
+            if len(sents) >= 2:
+                lens = [len(WORD_RE.findall(s)) for s in sents]
+                if max(lens) - min(lens) >= 5:
+                    score += 2.5
+
+            if dominant_self != "không rõ" and dominant_self in lower_para:
+                score += 1.5
+            if any(ch in prose_para for ch in ("?", "...", "…", "(")):
+                score += 1.0
+
+            candidates.append((score, file_idx, stripped))
+
+    candidates.sort(key=lambda item: (-item[0], item[1]))
+    chosen: list[str] = []
+    used_files: set[int] = set()
+
+    # Vòng 1: ưu tiên chọn tối đa 1 đoạn đẹp nhất từ mỗi bài mẫu khác nhau
+    for _, file_idx, para in candidates:
+        if file_idx in used_files or para in chosen:
+            continue
+        chosen.append(para)
+        used_files.add(file_idx)
+        if len(chosen) >= max_anchors:
+            return chosen
+
+    # Vòng 2: lấp đủ max_anchors từ các đoạn điểm cao còn lại
+    for _, _, para in candidates:
         if para not in chosen:
             chosen.append(para)
         if len(chosen) >= max_anchors:
@@ -230,8 +323,8 @@ def extract_voice_profile(
 ) -> dict[str, Any]:
     """Trích xuất Voice Profile (Stylometrics + Voice DNA) từ danh sách bài viết mẫu."""
     validate_profile_id(profile_id)
-    cleaned_texts = [t.lstrip("\ufeff").strip() for t in texts]
-    combined = "\n\n".join(t for t in cleaned_texts if t)
+    cleaned_texts = [t.lstrip("\ufeff").strip() for t in texts if t and t.lstrip("\ufeff").strip()]
+    combined = "\n\n".join(cleaned_texts)
     if not combined:
         raise ValueError("Cần ít nhất một bài viết mẫu có nội dung để trích xuất giọng văn.")
 
@@ -260,12 +353,16 @@ def extract_voice_profile(
         "pronoun_pair": pronoun_pair,
         "particle_density": m.particle_density,
         "code_switching": m.code_switching_level,
-        "uses_emoji": bool(re.search(r"[\U0001F300-\U0001FAFF]", combined)),
+        "uses_emoji": bool(_EMOJI_RE.search(combined)),
         "punctuation_habits": habits,
         "sample_word_count": m.word_count,
     }
 
-    anchors = _pick_sample_anchors(texts, max_anchors=3)
+    anchors = _pick_sample_anchors(
+        cleaned_texts,
+        max_anchors=3,
+        dominant_self=m.dominant_self_pronoun,
+    )
 
     if llm is not None:
         dna_ai = _extract_dna_with_llm(combined, metrics_payload, llm)
@@ -287,7 +384,7 @@ def extract_voice_profile(
             "tone_keywords": ["thuần Việt", "cá nhân hóa", "tự nhiên"],
             "opening_style": "Bám theo cách vào đề trong các đoạn sample_anchors bên dưới.",
             "closing_style": "Kết tự nhiên theo mạch suy nghĩ, tuyệt đối không dùng 'Tóm lại' hay giọng dạy đời.",
-            "signature_phrases": [],
+            "signature_phrases": _extract_offline_signature_phrases(combined),
             "anti_patterns": [
                 "Không dùng từ ngữ AI-slop ('trong bối cảnh hiện nay', 'không thể phủ nhận', 'nâng tầm trải nghiệm')",
                 "Không dùng cấu trúc 'Không chỉ X, mà còn Y' lặp đi lặp lại",
@@ -300,7 +397,7 @@ def extract_voice_profile(
         "id": profile_id,
         "name": display_name or profile_id,
         "category": "custom",
-        "description": f"Voice Profile cá nhân trích xuất từ {len(texts)} bài viết mẫu ({m.word_count} từ).",
+        "description": f"Voice Profile cá nhân trích xuất từ {len(cleaned_texts)} bài viết mẫu ({m.word_count} từ).",
         "metrics": metrics_payload,
         "dna": dna,
     }

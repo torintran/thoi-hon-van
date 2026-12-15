@@ -171,6 +171,62 @@ class TestSoftWarnings(unittest.TestCase):
         )
         self.assertEqual(res.warnings, [])
 
+    def test_added_negation_warns(self) -> None:
+        res = check_facts("Sản phẩm hỗ trợ Windows.", "Sản phẩm không hỗ trợ Windows.")
+        self.assertTrue(res.passed)
+        self.assertTrue(any("phủ định" in w for w in res.warnings))
+
+    def test_anchor_aligned_canceling_polarity_flip_warns(self) -> None:
+        orig = "Redis không hỗ trợ transaction phức tạp. PostgreSQL hỗ trợ ACID đầy đủ."
+        flipped = "Redis hỗ trợ transaction phức tạp. PostgreSQL không hỗ trợ ACID đầy đủ."
+        res = check_facts(orig, flipped)
+        self.assertTrue(res.passed)
+        self.assertTrue(any("đảo cực" in w.lower() or "phủ định" in w.lower() for w in res.warnings))
+
+    def test_stripped_hedging_or_added_certainty_warns(self) -> None:
+        res = check_facts("Cách này có thể giảm khoảng 10% thời gian.", "Cách này giảm 10% thời gian.")
+        self.assertTrue(res.passed)
+        self.assertTrue(any("khẳng định" in w or "rào đón" in w for w in res.warnings))
+
+
+class TestPhase3FactUpgrades(unittest.TestCase):
+    def test_code_and_url_numbers_dates_are_masked(self) -> None:
+        orig = "Xem https://example.com/2025-03-05/v2 và chạy `timeout=30` trên bản mới."
+        rewritten = "Đọc https://example.com/2025-03-05/v2 rồi chạy lệnh `timeout=30`."
+        res = check_facts(orig, rewritten)
+        self.assertTrue(res.passed, res.to_dict())
+
+    def test_iso_and_dmy_dates_unify(self) -> None:
+        res = check_facts("Bản phát hành ngày 2025-03-05.", "Bản phát hành hôm 05/03/2025.")
+        self.assertTrue(res.passed, res.missing_dates)
+        self.assertEqual(res.missing_dates, [])
+
+    def test_currency_time_trd_and_range_hyphen(self) -> None:
+        for orig, new in (
+            ("Giá 100$.", "Giá $100."),
+            ("Độ trễ 5s.", "Độ trễ 5 giây."),
+            ("Họp 10p.", "Họp 10 phút."),
+            ("Chạy 2h.", "Chạy 2 giờ."),
+            ("Chi phí 1,5trđ.", "Chi phí 1.500.000 đồng."),
+            ("Giao hàng trong 5 - 10 ngày.", "Giao hàng khoảng 5 - 10 ngày."),
+        ):
+            res = check_facts(orig, new)
+            self.assertTrue(res.passed, f"{orig} -> {new}: {res.missing_numbers} / {res.added_numbers}")
+
+    def test_bold_markdown_proper_noun_and_whole_word_matching(self) -> None:
+        orig = "Nhóm dùng **Python** và **Redis** cho dịch vụ này."
+        dropped = "Nhóm dùng **Redis** cho dịch vụ này."
+        res = check_facts(orig, dropped)
+        self.assertFalse(res.passed)
+        self.assertIn("Python", res.missing_names)
+
+        # Whole-word matching: "Lan" không được khớp nhầm vào "lạnh" (substring trong từ khác)
+        orig_lan = "Hôm qua tôi gặp Lan ở quán cà phê."
+        new_cold = "Hôm qua trời rất lạnh ở quán cà phê."
+        res_lan = check_facts(orig_lan, new_cold)
+        self.assertFalse(res_lan.passed)
+        self.assertIn("Lan", res_lan.missing_names)
+
 
 class TestFactCheckPerformance(unittest.TestCase):
     def test_large_document_is_linear_enough(self) -> None:

@@ -65,11 +65,18 @@ def _cmd_check_facts(args: argparse.Namespace) -> int:
         print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
     else:
         print(format_fact_report(result))
-    return 0 if result.passed else 1
+    if not result.passed:
+        return 1
+    if args.strict and (result.warnings or result.added_names):
+        return 1
+    return 0
 
 
-def _cmd_voice_list(_args: argparse.Namespace) -> int:
+def _cmd_voice_list(args: argparse.Namespace) -> int:
     profiles = list_voices()
+    if getattr(args, "json", False):
+        print(json.dumps(profiles, ensure_ascii=False, indent=2))
+        return 0
     if not profiles:
         print("Chưa có Voice Profile nào.")
         return 0
@@ -224,10 +231,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_lint.set_defaults(func=_cmd_lint)
 
     # check-facts
-    p_facts = sub.add_parser("check-facts", help="Đối chiếu bảo toàn số liệu, ngày tháng, URL, code giữa 2 bản.")
+    p_facts = sub.add_parser(
+        "check-facts",
+        help="Đối chiếu bảo toàn số liệu, ngày tháng, tên riêng, URL, code và cảnh báo đảo nghĩa/cấu trúc giữa 2 bản.",
+    )
     p_facts.add_argument("original", help="File bản gốc.")
     p_facts.add_argument("rewritten", help="File bản đã biên tập.")
     p_facts.add_argument("--json", action="store_true", help="Xuất kết quả dạng JSON.")
+    p_facts.add_argument(
+        "--strict",
+        action="store_true",
+        help="Trả mã lỗi 1 nếu có cảnh báo mềm (đảo phủ định, đẩy khẳng định, mất cấu trúc) hoặc tên riêng mới.",
+    )
     p_facts.set_defaults(func=_cmd_check_facts)
 
     # voice
@@ -235,6 +250,7 @@ def build_parser() -> argparse.ArgumentParser:
     v_sub = p_voice.add_subparsers(dest="voice_cmd", required=True)
 
     p_vlist = v_sub.add_parser("list", help="Liệt kê các Voice Profile (presets + custom).")
+    p_vlist.add_argument("--json", action="store_true", help="Xuất danh sách dạng JSON.")
     p_vlist.set_defaults(func=_cmd_voice_list)
 
     p_vshow = v_sub.add_parser("show", help="Xem chi tiết một Voice Profile.")

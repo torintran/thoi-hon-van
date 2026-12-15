@@ -11,6 +11,7 @@ from thoi_hon_van.linter import lint_text
 from thoi_hon_van.voice import (
     compile_voice_prompt,
     extract_voice_profile,
+    format_voice_markdown,
     list_voices,
     load_voice,
     save_voice_profile,
@@ -131,6 +132,66 @@ class TestVoiceClone(unittest.TestCase):
     def test_empty_bom_only_sample_raises_value_error(self) -> None:
         with self.assertRaises(ValueError):
             extract_voice_profile(["\ufeff   \n"], profile_id="empty-bom")
+
+    def test_offline_signature_phrases_bmp_emoji_and_anchor_diversity(self) -> None:
+        samples = [
+            (
+                "Thật ra mình thấy làm gọn vẫn hơn ✅. "
+                "Thật ra nếu viết dài quá thì đọc mệt lắm. "
+                "Nói chung cứ chạy thử rồi đo lại số liệu cho chắc ăn nhé!"
+            ),
+            (
+                "Thật ra nhóm mình vừa đổi quy trình tuần trước ⚡. "
+                "Mỗi sáng họp đứng mười phút, xong ai về việc nấy không lan man. "
+                "Đỡ tốn hẳn một buổi chiều vô ích luôn."
+            ),
+        ]
+        profile = extract_voice_profile(samples, profile_id="offline-rich", display_name="Offline Rich")
+        self.assertTrue(profile["metrics"]["uses_emoji"])
+        self.assertGreaterEqual(len(profile["dna"]["signature_phrases"]), 1)
+        self.assertGreaterEqual(len(profile["dna"]["sample_anchors"]), 2)
+
+    def test_craft_reference_examples_compliance(self) -> None:
+        examples_dir = Path(__file__).resolve().parent.parent / "voices" / "examples"
+        expected_ids = ("doi-thoai-kich-ban", "tan-van-quan-sat")
+        for ex_id in expected_ids:
+            json_path = examples_dir / f"{ex_id}.json"
+            self.assertTrue(json_path.is_file(), f"Thiếu craft example: {json_path}")
+            profile = load_voice(str(json_path))
+            self.assertEqual(validate_profile_id(profile["id"]), ex_id)
+            self.assertEqual(profile.get("category"), "example")
+
+            # (a) Explicit craft-reference disclaimer & copyright-safe excerpt bounds
+            disclaimer = str(profile.get("disclaimer", "")).strip()
+            self.assertTrue(disclaimer, f"{ex_id} thiếu trường disclaimer")
+            self.assertIn("100%", disclaimer)
+            self.assertIn("bản quyền", disclaimer.lower())
+
+            # (b) Strict anti-hallucination guardrails & valid render/compile
+            anti_patterns = profile.get("dna", {}).get("anti_patterns", [])
+            self.assertTrue(
+                any("không bịa" in ap.lower() for ap in anti_patterns),
+                f"{ex_id} thiếu anti-pattern cấm bịa dữ kiện",
+            )
+            self.assertIn(ex_id, format_voice_markdown(profile))
+            self.assertTrue(len(compile_voice_prompt(profile)) > 200)
+
+            # (c) Zero AI-slop regression & fair-use/craft-sample length bounds on all anchors
+            anchors = profile.get("dna", {}).get("sample_anchors", [])
+            self.assertGreaterEqual(len(anchors), 2)
+            for idx, anchor in enumerate(anchors, 1):
+                word_count = len(anchor.split())
+                self.assertLessEqual(
+                    word_count,
+                    100,
+                    f"{ex_id} anchor #{idx} quá dài ({word_count} từ > 100 từ)",
+                )
+                report = lint_text(anchor)
+                self.assertEqual(
+                    report.ai_slop_score,
+                    0,
+                    f"Craft example '{ex_id}' anchor #{idx} có AI-slop score {report.ai_slop_score}",
+                )
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ qua PyPI sẽ nhận bản cũ. Test này chặn đúng kiểu lỗi đó.
 
 from __future__ import annotations
 
+import json
 import re
 import unittest
 from pathlib import Path
@@ -14,6 +15,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SOURCE = REPO_ROOT / "skills"
 BUNDLED = REPO_ROOT / "src" / "thoi_hon_van" / "bundled_skills" / "skills"
+PLUGIN_ROOT = REPO_ROOT / "plugin.json"
+PLUGIN_BUNDLED = REPO_ROOT / "src" / "thoi_hon_van" / "bundled_skills" / "plugin.json"
 # Bản cài cục bộ cho Claude Code, không bắt buộc phải có trong repo.
 OPTIONAL_COPIES = (REPO_ROOT / ".claude" / "skills",)
 
@@ -63,6 +66,31 @@ class TestSkillSync(unittest.TestCase):
 
         folders = {path.name for path in SOURCE.iterdir() if path.is_dir()}
         self.assertEqual(set(AVAILABLE_SKILLS), folders)
+
+    def test_plugin_json_synced_and_valid(self) -> None:
+        self.assertTrue(PLUGIN_ROOT.is_file(), "Thiếu plugin.json ở repo root")
+        self.assertTrue(PLUGIN_BUNDLED.is_file(), "Thiếu bundled_skills/plugin.json")
+        self.assertEqual(
+            PLUGIN_ROOT.read_bytes(),
+            PLUGIN_BUNDLED.read_bytes(),
+            "plugin.json lệch giữa repo root và bundled_skills/",
+        )
+        data = json.loads(PLUGIN_ROOT.read_text(encoding="utf-8"))
+        self.assertEqual(data.get("name"), "thoi-hon-van")
+        self.assertTrue(data.get("version"))
+        self.assertGreaterEqual(len(data.get("suggestedPrompts", [])), 4)
+
+    def test_frontmatter_description_valid(self) -> None:
+        for skill_md in sorted(SOURCE.glob("*/SKILL.md")):
+            text = skill_md.read_text(encoding="utf-8")
+            fm_match = re.match(r"^---\r?\n([\s\S]*?)\r?\n---", text)
+            self.assertIsNotNone(fm_match, f"{skill_md} thiếu YAML frontmatter")
+            fm = fm_match.group(1)  # type: ignore[union-attr]
+            desc_match = re.search(r"(?m)^description:\s*(.+)$", fm)
+            self.assertIsNotNone(desc_match, f"{skill_md} thiếu trường description trong frontmatter")
+            desc = desc_match.group(1).strip().strip("\"'")  # type: ignore[union-attr]
+            self.assertGreater(len(desc), 10, f"{skill_md} description quá ngắn")
+            self.assertLessEqual(len(desc), 1024, f"{skill_md} description vượt 1024 ký tự ({len(desc)})")
 
 
 if __name__ == "__main__":

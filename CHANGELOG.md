@@ -17,9 +17,13 @@
 - Làm sạch đầu ra LLM: gỡ ` ```markdown ` và câu rào đón ("Dưới đây là…") nếu model tự thêm; báo lỗi rõ ràng khi model trả về rỗng.
 - Sửa lỗi lượt tự phản biện có thể **tăng** temperature thay vì giảm khi người dùng đặt `--temperature` thấp.
 
-### Skills
-- `thoi-hon-van` 1.3.0: thêm mục **Guardrail: đừng thổi quá tay** (giữ cấu trúc, giữ mức độ khẳng định, không đổi nghĩa, không suồng sã hóa, kiểm tra idempotency).
-- `kiem-dinh-van` 1.3.0: rubric đồng bộ với linter (mật độ danh từ hóa/bị động, cap 2 lần/luật, nén thang điểm, cách đọc `raw_points`/`category_points`) và bổ sung mục cảnh báo mềm khi đối chiếu dữ kiện.
+### Skills, Prompt & Craft Profiles
+- `thoi-hon-van` 1.4.0: tối ưu **Progressive Disclosure** (gọn bớt danh sách từ sáo lặp lại trong `SKILL.md`, dồn bảng 40+ mẫu và luật mới sang `references/ai-slop-vi.md`), nâng cấp quy trình 5 bước với **Chain-of-Verification (CoVe)** (Sổ Kiểm Kê Dữ Kiện & Cực Nghĩa + Quyền viết gọn + Đối chiếu nguồn), và liên kết craft reference profiles trong `voices/examples/`.
+- `kiem-dinh-van` 1.4.0: đồng bộ chính xác ngưỡng mật độ với `linter.py` (bị động `>= 1.5/100`, danh từ hóa `>= 1.5/100` & `>= 3.0/100`, nhịp phẳng theo CV `avg >= 12` & `std < 3.5` hoặc `CV < 0.22`, chuẩn hóa bài `> 600` từ, miễn trừ gạch đầu dòng thoại `— `, `--max-score`) và bổ sung Checklist 4 điểm Chống Bịa & Đảo Nghĩa.
+- `khu-van-dich` 1.3.0: bổ sung chuỗi danh từ hóa (`sự ... trong việc / thông qua việc ...`), bị động tác nhân (`được ... bởi`), cấu trúc dịch phân từ/động từ (`làm cho nó trở nên`, `từ đó giúp/tạo ra`), và Zero-Drift Guardrail (giữ cực phủ định, mức khẳng định, thuật ngữ chuyên ngành).
+- `voice-clone-vi` 1.3.0: bổ sung nguyên tắc Craft Ethics (không giả mạo tác giả khác, không mượn ký ức từ đoạn neo) và đồng bộ lệnh/đường dẫn CLI (`~/.thoi-hon-van/voices/`, `voices/examples/`, `thv voice list --json`).
+- `PROMPT.md`: bổ sung guardrail Zero-Drift (giữ cấu trúc, cực phủ định, mức khẳng định, sắc thái) và Chain-of-Verification mà vẫn giữ gọn cho copy-paste 1-click trên trình duyệt.
+- `plugin.json` & `README.md`: bổ sung `suggestedPrompt` cho `khu-van-dich`, sửa đồng bộ số bước/số dấu hiệu và tài liệu hóa 2 craft reference profiles trong `voices/examples/` (`doi-thoai-kich-ban`, `tan-van-quan-sat`).
 - Thêm test `tests/test_skill_sync.py` khóa đồng bộ `skills/` ↔ `bundled_skills/skills/`.
 
 ## 0.2.0

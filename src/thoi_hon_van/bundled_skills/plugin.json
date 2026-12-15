@@ -14,7 +14,8 @@
   },
   "suggestedPrompts": [
     "Thổi hồn đoạn bản nháp này cho thuần Việt, bỏ hết mùi AI-slop nhưng giữ nguyên số liệu gốc",
+    "Khử văn dịch đoạn tiếng Việt này bằng khu-van-dich cho tự nhiên, bỏ danh từ hóa và bị động kiểu Anh",
     "Phân tích 2 bài viết cũ này của mình bằng voice-clone-vi để trích xuất Voice DNA cá nhân",
-    "Kiểm định bài viết này xem còn dấu hiệu AI-slop hay lỗi văn dịch nào không"
+    "Kiểm định bài viết này xem còn dấu hiệu AI-slop, lỗi văn dịch hay bịa dữ kiện nào không"
   ]
 }

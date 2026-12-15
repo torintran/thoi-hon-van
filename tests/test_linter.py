@@ -5,7 +5,7 @@ from __future__ import annotations
 import unicodedata
 import unittest
 
-from thoi_hon_van.linter import analyze_metrics, lint_text
+from thoi_hon_van.linter import analyze_metrics, lint_text, split_sentences
 from thoi_hon_van.patterns import VIETNAMESE_PARTICLES
 
 
@@ -105,6 +105,92 @@ class TestVietnameseLinter(unittest.TestCase):
         self.assertIn("cadence-not-x-but-y", {f.rule_id for f in report.findings})
 
         self.assertEqual(len(VIETNAMESE_PARTICLES), len(set(VIETNAMESE_PARTICLES)))
+
+
+class TestPhase3LinterUpgrades(unittest.TestCase):
+    def test_new_high_precision_rules(self) -> None:
+        text = (
+            "Dự án này đặt nền móng cho giai đoạn mới và mang ý nghĩa chiến lược. "
+            "Tưởng chừng như đơn giản nhưng thực chất rất phức tạp. "
+            "Hệ thống được thiết kế bởi đội ngũ kỹ sư, từ đó giúp cải thiện tốc độ một cách đáng kể. "
+            "Đây là bài toán không phải là kỹ thuật — mà là con người."
+        )
+        report = lint_text(text)
+        rule_ids = {f.rule_id for f in report.findings}
+        self.assertIn("ai-framing-cliche", rule_ids)
+        self.assertIn("cadence-contrast-formula", rule_ids)
+        self.assertIn("trans-passive-by", rule_ids)
+        self.assertIn("trans-calque-connector", rule_ids)
+        self.assertIn("trans-seamlessly", rule_ids)
+        self.assertIn("cadence-not-x-but-y", rule_ids)
+
+    def test_cv_normalized_burstiness_protects_concise_dialogue(self) -> None:
+        dialogue = (
+            "Anh đọc báo cáo chưa?\n\n"
+            "Đọc rồi. Trang ba sai hai số.\n\n"
+            "Sai chỗ nào? Tối qua tôi vừa đối chiếu lại xong.\n\n"
+            "Chỗ tổng chi quý hai. Cộng lại đi, lệch mười hai triệu."
+        )
+        report = lint_text(dialogue)
+        self.assertLessEqual(report.ai_slop_score, 15)
+        self.assertFalse(any("Nhịp câu hơi phẳng" in n for n in report.rhythm_notes))
+
+    def test_line_initial_dialogue_dashes_exempt_from_emdash_penalty(self) -> None:
+        script = (
+            "— Anh gửi bản nháp chưa?\n"
+            "— Gửi hồi sáng rồi.\n"
+            "— Nhóm kỹ thuật phản hồi sao?\n"
+            "— Họ bảo cắt bớt hai đoạn mở đầu đi cho gọn.\n"
+            "— Ừ, cắt ngay đi cho kịp chiều nay."
+        )
+        report = lint_text(script)
+        self.assertEqual(report.metrics.em_dash_count, 0)
+        self.assertEqual(len(report.findings), 0)
+        self.assertLessEqual(report.ai_slop_score, 15)
+
+    def test_nominalization_exclusions_and_reflexive_minh_zero_fp(self) -> None:
+        text = (
+            "Tôi thực sự thích cách xử lý sự cố hôm qua. "
+            "Tôi tự mình kiểm tra log một mình suốt hai tiếng, làm hết mình để cứu bản thân mình khỏi mất dữ liệu. "
+            "Sự nghiệp kỹ sư đôi khi gặp mấy sự đời éo le vậy đó."
+        )
+        report = lint_text(text)
+        self.assertEqual(report.metrics.nominalization_count, 0)
+        self.assertNotIn("mình", report.metrics.self_pronoun_counts)
+        self.assertFalse(any("Nhảy đại từ" in n for n in report.rhythm_notes))
+        self.assertEqual(report.ai_slop_score, 0)
+
+    def test_split_sentences_semver_abbreviations_and_unicode_ellipsis(self) -> None:
+        text = "Bản 0.2.0 do TS. Minh và PGS. Lan ở TP. HCM thử nghiệm, v.v. đều chạy ổn. Chờ chút… xong rồi!"
+        sents = split_sentences(text)
+        self.assertEqual(len(sents), 2)
+        self.assertIn("0.2.0", sents[0])
+        self.assertIn("v.v.", sents[0])
+        metrics = analyze_metrics(text)
+        self.assertEqual(metrics.ellipsis_count, 1)
+
+    def test_urls_masked_and_informational_metrics_exposed(self) -> None:
+        text = (
+            "Mình đọc bài ở https://example.com/trong-boi-canh-hien-nay/dong-vai-tro-then-chot sáng nay.\n\n"
+            "Bài viết ngắn gọn, chỉ có đúng ba ví dụ thực tế từ xưởng in."
+        )
+        report = lint_text(text)
+        self.assertEqual(len(report.findings), 0)
+        self.assertGreater(report.metrics.root_ttr, 0.0)
+        self.assertGreaterEqual(report.metrics.paragraph_length_std, 0.0)
+
+    def test_human_observational_essay_scores_low(self) -> None:
+        essay = (
+            "Buổi sáng ở con hẻm nhỏ bắt đầu bằng tiếng kéo cửa sắt từ tiệm tạp hóa đầu dãy, "
+            "rồi mới tới tiếng xe máy nổ giòn ngoài mặt đường lớn. "
+            "Người bán hàng bày mấy rổ rau ra trước hiên, xếp ngay ngắn như mọi ngày. "
+            "Nhịp sống ở đây chậm vậy thôi.\n\n"
+            "Mấy cuốn sổ cũ nằm im trên giá sách suốt ba năm liền, tới hôm qua mình tình cờ mở lại "
+            "thì vẫn nhận ra nét chữ vội của năm 2021. Có những thứ ghi ngắn gọn lại là đủ nhớ."
+        )
+        report = lint_text(essay)
+        self.assertEqual(len(report.findings), 0)
+        self.assertLessEqual(report.ai_slop_score, 15)
 
 
 if __name__ == "__main__":

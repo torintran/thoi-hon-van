@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 
@@ -117,6 +118,15 @@ RULES: tuple[PatternRule, ...] = (
         message="Câu mở kiểu 'X là một trong những ... quan trọng nhất' rất quen thuộc ở văn AI.",
         suggestion="Nói thẳng vì sao X đáng quan tâm, bằng một ví dụ hay con số cụ thể.",
     ),
+    PatternRule(
+        id="ai-framing-cliche",
+        category="ai_vocab",
+        severity="medium",
+        weight=5,
+        pattern=r"\b(?:đặt nền móng cho|mang ý nghĩa chiến lược|đánh thức tiềm năng|tạo giá trị bền vững|cần phải nhấn mạnh rằng|điều quan trọng cần lưu ý là|đáng chú ý là)\b",
+        message="Cụm rào đón / nâng tầm sáo rỗng kiểu bài viết AI.",
+        suggestion="Xóa cụm rào đón, nêu thẳng nội dung hoặc hệ quả thực tế.",
+    ),
     # --- 2. Cấu trúc câu máy móc (AI Cadence) ---
     PatternRule(
         id="cadence-not-just-but-also",
@@ -133,9 +143,18 @@ RULES: tuple[PatternRule, ...] = (
         category="ai_cadence",
         severity="high",
         weight=9,
-        pattern=r"\bđây không phải là\b[^.!?\n]{2,70}(?:—|–|--|-|,)\s*mà\s+(?:chính\s+)?là\b",
-        message="Cấu trúc 'Đây không phải là X — mà là Y' rất dễ lộ mùi AI.",
+        pattern=r"\bkhông phải (?:chỉ )?là\b[^.!?\n]{2,65}(?:—|–|--|,)\s*mà\s+(?:chính\s+|còn\s+)?là\b",
+        message="Cấu trúc 'không phải là X — mà là Y' rất dễ lộ mùi AI.",
         suggestion="Nói thẳng nó là gì thay vì phủ định kịch tính rồi lật kèo.",
+    ),
+    PatternRule(
+        id="cadence-contrast-formula",
+        category="ai_cadence",
+        severity="medium",
+        weight=6,
+        pattern=r"\btưởng chừng như\b[^.!?\n]{3,60}\bnhưng thực chất\b|\bdù\b[^.!?\n]{3,50}\bđi chăng nữa\s*,?\s*thì\b",
+        message="Cấu trúc đối lập khuôn mẫu kiểu bài luận AI.",
+        suggestion="Viết thẳng ý chính theo lối tự nhiên thay vì dùng khung 'tưởng chừng như... nhưng thực chất...'.",
     ),
     PatternRule(
         id="cadence-textbook-conclusion",
@@ -179,7 +198,7 @@ RULES: tuple[PatternRule, ...] = (
         category="translationese",
         severity="medium",
         weight=6,
-        pattern=r"\bmột cách\s+(?:liền mạch|mượt mà|hiệu quả|toàn diện|dễ dàng|tối ưu|nhanh chóng|chuyên nghiệp)\b",
+        pattern=r"\bmột cách\s+(?:liền mạch|mượt mà|hiệu quả|toàn diện|dễ dàng|tối ưu|nhanh chóng|chuyên nghiệp|đáng kể|rõ rệt|sâu sắc|tinh tế|linh hoạt|bền vững|tối đa|trực quan|nhất quán|trân trọng)\b",
         message="Lạm dụng 'một cách + tính từ' (dịch đuôi -ly từ tiếng Anh).",
         suggestion="Bỏ 'một cách', dùng trực tiếp động từ/tính từ gọn gàng (vd: 'chạy mượt', 'làm gọn').",
     ),
@@ -226,9 +245,27 @@ RULES: tuple[PatternRule, ...] = (
         weight=6,
         # "Sự phát triển của thị trường trong việc áp dụng công nghệ..." — chuỗi danh từ hóa
         # mà từng cụm riêng lẻ không đủ để bắt.
-        pattern=r"\b(?:sự|việc)\s+[^.!?\n]{2,40}?\s+(?:của việc|trong việc|nhằm mục đích|với mục đích)\b",
+        pattern=r"\b(?:sự|việc)\s+[^.!?\n]{2,40}?\s+(?:của việc|trong việc|thông qua việc|nhằm mục đích|với mục đích)\b",
         message="Chuỗi danh từ hóa chồng nhau ('sự ... trong việc ...') — cấu trúc câu bị bóp nghẹt.",
         suggestion="Tách thành câu chủ động: ai làm gì, để làm gì.",
+    ),
+    PatternRule(
+        id="trans-passive-by",
+        category="translationese",
+        severity="medium",
+        weight=6,
+        pattern=r"\bđược\s+(?:tạo ra|thực hiện|triển khai|phát triển|hỗ trợ|thúc đẩy|vận hành|xây dựng|thiết kế)\s+bởi\b",
+        message="Câu bị động gắn tác nhân ('được ... bởi ...') dịch sát từ 'is X-ed by'.",
+        suggestion="Đưa chủ thể lên đầu câu thành câu chủ động (vd: 'Đội kỹ sư xây dựng...' thay vì 'Được xây dựng bởi đội kỹ sư').",
+    ),
+    PatternRule(
+        id="trans-calque-connector",
+        category="translationese",
+        severity="low",
+        weight=4,
+        pattern=r"\b(?:làm cho nó trở nên|khiến nó trở nên|từ đó (?:giúp|tạo ra|mang lại)|thông qua việc)\b",
+        message="Cụm nối/động từ dịch sát cấu trúc tiếng Anh ('make it become', 'thereby helping', 'through the act of').",
+        suggestion="Viết gọn theo khẩu ngữ Việt (vd: 'giúp ... hơn', 'nhờ vậy', 'bằng cách ...').",
     ),
     PatternRule(
         id="trans-purpose-formal",
@@ -313,7 +350,7 @@ VIETNAMESE_PARTICLES: tuple[str, ...] = (
 
 # Nhóm đại từ tự xưng phổ biến trong tiếng Việt
 SELF_PRONOUN_GROUPS: dict[str, str] = {
-    "mình": r"\bmình\b",
+    "mình": r"(?<!tự )(?<!một )(?<!hết )(?<!bản thân )(?<!riêng )\bmình\b(?!\s+mẩy\b)",
     "tôi": r"(?<!chúng )\btôi\b",
     "tui": r"\btui\b",
     "em": r"(?<!anh )(?<!chị )\bem\b",
@@ -344,6 +381,13 @@ GENERIC_CONNECTOR_OPENERS: tuple[str, ...] = (
     "từ đó",
     "nhờ vậy",
     "do đó",
+    "mặt khác",
+    "hơn thế nữa",
+    "không chỉ vậy",
+    "trước tiên",
+    "thứ nhất",
+    "thứ hai",
+    "do vậy",
 )
 
 # Câu khuyên chung chung (giọng hướng dẫn / lên lớp)
@@ -357,4 +401,28 @@ CONCRETE_TIME_MARKERS: tuple[str, ...] = (
 )
 
 FIRST_PERSON_RE = r"\b(?:mình|tôi|tui|tớ|chúng tôi|bọn mình|team mình|đội mình)\b"
+
+# --- Pre-compiled regexes để tránh biên dịch lại trong vòng lặp nóng ---
+COMPILED_RULES: tuple[tuple[PatternRule, re.Pattern[str]], ...] = tuple(
+    (rule, re.compile(rule.pattern, flags=re.IGNORECASE)) for rule in RULES
+)
+
+# Sắp xếp dài trước ngắn sau để "hẳn là" khớp trọn cụm thay vì đếm trùng với "hẳn".
+PARTICLES_RE: re.Pattern[str] = re.compile(
+    r"\b(?:" + "|".join(re.escape(p) for p in sorted(VIETNAMESE_PARTICLES, key=len, reverse=True)) + r")\b"
+)
+COMPILED_SELF_PRONOUN_GROUPS: dict[str, re.Pattern[str]] = {
+    label: re.compile(pat) for label, pat in SELF_PRONOUN_GROUPS.items()
+}
+COMPILED_READER_PRONOUN_GROUPS: dict[str, re.Pattern[str]] = {
+    label: re.compile(pat) for label, pat in READER_PRONOUN_GROUPS.items()
+}
+CONNECTOR_OPENER_RE: re.Pattern[str] = re.compile(
+    r"^(?:" + "|".join(re.escape(c) for c in sorted(GENERIC_CONNECTOR_OPENERS, key=len, reverse=True)) + r")\b"
+)
+COMPILED_ADVICE_MARKER_RE: re.Pattern[str] = re.compile(ADVICE_MARKER_RE)
+COMPILED_CONCRETE_TIME_RE: re.Pattern[str] = re.compile(
+    r"\b(?:" + "|".join(re.escape(m) for m in sorted(CONCRETE_TIME_MARKERS, key=len, reverse=True)) + r")\b"
+)
+COMPILED_FIRST_PERSON_RE: re.Pattern[str] = re.compile(FIRST_PERSON_RE)
 

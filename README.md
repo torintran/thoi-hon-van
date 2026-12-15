@@ -101,8 +101,9 @@ pip install -e .
 ```bash
 # Soi AI-slop & văn dịch tức thì (chạy offline 100%; thử với examples/sample_ai_slop.md nếu đã clone repo)
 thv lint bai-nhap.md
+thv lint bai-nhap.md --max-score 35   # Trả mã lỗi 1 nếu vượt ngưỡng (dùng trong CI)
 
-# Xem 5 preset giọng văn thuần Việt tích hợp sẵn
+# Xem 5 preset giọng văn thuần Việt tích hợp sẵn (thêm --json để xuất JSON)
 thv voice list
 
 # Voice Clone: trích xuất Voice Profile từ các bài viết mẫu của chính bạn
@@ -147,7 +148,7 @@ Mọi skill đều chạy **100% độc lập không cần Python**:
 
 | Skill | Vai trò | Khi nào dùng |
 |---|---|---|
-| [`thoi-hon-van`](https://github.com/torintran/thoi-hon-van/blob/main/skills/thoi-hon-van/SKILL.md) | Biên tập 4 bước diệt AI-slop, khử văn dịch, tích hợp sẵn 5 giọng thuần Việt | Muốn thổi hồn bài viết nhanh ngay lập tức |
+| [`thoi-hon-van`](https://github.com/torintran/thoi-hon-van/blob/main/skills/thoi-hon-van/SKILL.md) | Biên tập 5 bước diệt AI-slop, khử văn dịch, tích hợp sẵn 5 giọng thuần Việt | Muốn thổi hồn bài viết nhanh ngay lập tức |
 | [`voice-clone-vi`](https://github.com/torintran/thoi-hon-van/blob/main/skills/voice-clone-vi/SKILL.md) | Phân tích 2–10 bài mẫu để rút trích **Voice DNA** cá nhân | Muốn AI viết y hệt giọng blog / Facebook của chính mình |
 | [`khu-van-dich`](https://github.com/torintran/thoi-hon-van/blob/main/skills/khu-van-dich/SKILL.md) | Đặc trị lỗi dịch máy, danh từ hóa, bị động kiểu tiếng Anh | Khi dịch bài nước ngoài hoặc bản nháp nghe bị "Tây hóa" |
 | [`kiem-dinh-van`](https://github.com/torintran/thoi-hon-van/blob/main/skills/kiem-dinh-van/SKILL.md) | Chấm điểm AI-slop (0–100), soi nhịp câu & kiểm tra bảo toàn dữ kiện | Muốn soi lỗi trước khi đăng hoặc nghiệm thu bài biên tập |
@@ -163,7 +164,14 @@ Mọi skill đều chạy **100% độc lập không cần Python**:
 | `blog-tam-su` | `mình / bạn` | Blog cá nhân, nhật ký, kể chuyện đời thường gần gũi |
 | `chuyen-gia-thuc-chien` | `mình / bạn` | Blog công nghệ, sản phẩm, marketing — sắc gọn, có chính kiến |
 | `ke-chuyen-cafe` | `mình / mấy bạn` | Facebook, Threads, storytelling tếu táo có duyên |
-| `phan-tich-sau` | `tôi / bạn` | Bài luận, newsletter chuyên sâu, bình luận điềm tĩnh |
+| `phan-tich-sau` | `tôi / bạn` | Bài luận, newsletter chuyên sâu, bình luận điềm tĩnh *(Phân tích chiều sâu)* |
+
+### Profile tham chiếu kỹ thuật viết (`voices/examples/`)
+Ngoài 5 preset mặc định, thư mục [`voices/examples/`](https://github.com/torintran/thoi-hon-van/blob/main/voices/examples/README.md) cung cấp 2 **profile tham chiếu kỹ thuật (craft reference profiles)** minh họa cách cấu hình nhịp điệu nâng cao:
+- `voices/examples/doi-thoai-kich-ban.json` — **Nhịp Đối Thoại Kịch Bản**: câu ngắn gọn, giàu ẩn ý (*subtext*), chuyển lượt nhanh, bỏ giải thích thừa.
+- `voices/examples/tan-van-quan-sat.json` — **Tản Văn Quan Sát Chậm**: nhịp dài–ngắn linh hoạt, cắt tính từ sáo, chuyển đoạn bằng lặp hình ảnh thay vì từ nối công thức.
+
+> *Lưu ý*: Đây là **profile tham chiếu kỹ thuật biên tập**, không tuyên bố sao chép 100% giọng của bất kỳ tác giả nào. Dùng trực tiếp bằng `thv rewrite bai-nhap.md --voice voices/examples/tan-van-quan-sat.json`.
 
 ### Cách Voice Clone hoạt động
 Thay vì chỉ mô tả chung chung *"viết tự nhiên hơn"*, **Thổi Hồn Văn** trích xuất 2 tầng **Voice DNA** từ các bài viết thật của bạn:
@@ -179,12 +187,13 @@ thoi-hon-van/
 ├── plugin.json                # Manifest chuẩn Antigravity Plugin (nhận trọn bộ 4 skills tự động)
 ├── PROMPT.md                  # Prompt 1-click Copy-Paste cho ChatGPT / Claude / Gemini Web
 ├── skills/                    # Bộ 4 Agent Skills chuẩn (chạy độc lập 100%, không cần Python)
-│   ├── thoi-hon-van/          # Skill chính + danh mục 30+ dấu hiệu AI-slop tiếng Việt
+│   ├── thoi-hon-van/          # Skill chính + danh mục 40+ dấu hiệu AI-slop tiếng Việt
 │   ├── voice-clone-vi/        # Skill trích xuất Voice DNA cá nhân
 │   ├── khu-van-dich/          # Skill khử văn dịch (Translationese Cleaner)
 │   └── kiem-dinh-van/         # Skill kiểm định AI-slop & bảo toàn dữ kiện
 ├── voices/
 │   ├── presets/               # 5 preset giọng văn thuần Việt (.json)
+│   ├── examples/              # 2 craft reference profiles (đối thoại kịch bản, tản văn quan sát)
 │   └── custom/                # Nơi lưu Voice Profile cá nhân của bạn
 ├── src/thoi_hon_van/          # CLI & Linter Python zero-dependency (tùy chọn)
 ├── examples/                  # Bài mẫu AI-slop & bài mẫu tác giả để thử ngay

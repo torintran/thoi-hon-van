@@ -25,8 +25,9 @@ QUY TẮC BẮT BUỘC:
 3. Tạo nhịp điệu người thật (burstiness): xen kẽ câu ngắn dứt khoát (5-10 từ) với câu dài giải thích ý.
 4. Không để văn rỗng: cắt câu khuyên chung chung không mang thông tin, bỏ chuỗi từ nối khuôn mẫu ("Ngoài ra", "Bên cạnh đó", "Điều này góp phần...").
 5. KHÔNG BỊA CHẤT LIỆU: không tự chế giai thoại ngôi thứ nhất, con số, tần suất, tên người/sản phẩm hay trích dẫn mà bản gốc không có. Thiếu chất liệu thì viết gọn lại cho thật, không lấp bằng chi tiết tự chế.
-6. Không thay một từ sáo bằng một từ sáo khác; viết lại cả câu theo cách người Việt nói thật.
-7. CHỈ xuất ra văn bản đã biên tập hoàn chỉnh, không giải thích, không mở đầu/kết thúc kiểu trợ lý.
+6. ĐỪNG THỔI QUÁ TAY: giữ nguyên cấu trúc tiêu đề/danh sách (trừ khi cần bỏ nhãn in đậm thừa), giữ đúng cực phủ định (không/chưa/chẳng), điều kiện (nếu/khi) và mức độ khẳng định gốc (không biến "có thể/khoảng" thành "chắc chắn/100%").
+7. Không thay một từ sáo bằng một từ sáo khác; viết lại cả câu theo cách người Việt nói thật.
+8. CHỈ xuất ra văn bản đã biên tập hoàn chỉnh, không giải thích, không mở đầu/kết thúc kiểu trợ lý.
 """
 
 # Chỉ bật khi người dùng muốn được đánh dấu chỗ cần chất liệu thật (cờ --placeholders).
@@ -36,7 +37,7 @@ CRITIC_INSTRUCTIONS = """Đọc bản nháp như một biên tập viên khó t�
 - Tìm 3 câu nghe giả nhất (giọng máy, sáo, chung chung, đọc to thấy sượng) và viết lại đúng các câu đó.
 - Xóa câu nào bỏ đi mà người đọc không mất thông tin.
 - So với BẢN GỐC: chi tiết nào bản nháp có mà bản gốc không có (giai thoại, con số, tần suất, tên, trích dẫn) thì xóa.
-- Khôi phục mọi dữ kiện gốc bị thiếu và giữ đúng mức độ khẳng định gốc.
+- Khôi phục mọi dữ kiện gốc bị thiếu, giữ nguyên phủ định/điều kiện, mức độ khẳng định và cấu trúc tiêu đề/danh sách gốc.
 - Giữ đúng Voice Profile. Chỉ trả về bản cuối cùng."""
 
 # Model hay bọc bài trong ```markdown hoặc thêm câu rào đón dù đã dặn "chỉ trả văn bản".
@@ -145,6 +146,8 @@ def rewrite_text(
                 issues.append(f"Số liệu KHÔNG có trong bản gốc (nghi bịa, phải xóa): {', '.join(fact_result.added_numbers)}")
         if fact_result.added_names:
             issues.append(f"Tên riêng không có trong bản gốc (kiểm tra, nếu bịa thì xóa): {', '.join(fact_result.added_names)}")
+        for warning in fact_result.warnings:
+            issues.append(f"Cảnh báo đổi nghĩa/cấu trúc: {warning}")
         if not issues:
             issues.append("Linter không bắt lỗi rõ ràng nào, hãy tự soi kỹ theo hướng dẫn.")
 
@@ -166,8 +169,8 @@ def rewrite_text(
         if polished:
             p2_report = lint_text(polished)
             p2_fact = check_facts(text, polished)
-            p1_rank = (fact_result.passed, -after_report.ai_slop_score)
-            p2_rank = (p2_fact.passed, -p2_report.ai_slop_score)
+            p1_rank = (fact_result.passed, -after_report.ai_slop_score, -len(fact_result.warnings))
+            p2_rank = (p2_fact.passed, -p2_report.ai_slop_score, -len(p2_fact.warnings))
             if p2_rank >= p1_rank:
                 draft = polished
                 after_report = p2_report

@@ -5,20 +5,21 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from thoi_hon_van.patterns import (
-    ADVICE_MARKER_RE,
     CATEGORY_LABELS,
-    CONCRETE_TIME_MARKERS,
-    FIRST_PERSON_RE,
-    GENERIC_CONNECTOR_OPENERS,
-    READER_PRONOUN_GROUPS,
-    RULES,
-    SELF_PRONOUN_GROUPS,
-    VIETNAMESE_PARTICLES,
+    COMPILED_ADVICE_MARKER_RE,
+    COMPILED_CONCRETE_TIME_RE,
+    COMPILED_FIRST_PERSON_RE,
+    COMPILED_READER_PRONOUN_GROUPS,
+    COMPILED_RULES,
+    COMPILED_SELF_PRONOUN_GROUPS,
+    CONNECTOR_OPENER_RE,
+    PARTICLES_RE,
 )
 
 CODE_BLOCK_RE = re.compile(r"(?m)^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1[ \t]*$|```[\s\S]*?```|~~~[\s\S]*?~~~")
@@ -74,10 +75,10 @@ def _normalize_text(text: str) -> str:
 
 
 # Danh từ hóa kiểu văn dịch: "sự phát triển", "trong việc áp dụng", "nhằm mục đích".
-# Loại trừ các cụm đời thường "sự thật", "sự việc", "sự kiện".
+# Loại trừ "thật sự", "thực sự" và các danh từ ghép đời thường ("sự thật", "sự cố", "sự nghiệp"...).
 _NOMINALIZATION_RE = re.compile(
-    r"(?<!thật )\bsự\s+(?!(?:thật|việc|kiện|sai|khác)\b)[a-zà-ỹ]+\b"
-    r"|\b(?:của việc|trong việc|nhằm mục đích|với mục đích|mang tính chất)\b",
+    r"(?<!thật )(?<!thực )\bsự\s+(?!(?:thật|việc|kiện|sai|khác|cố|nghiệp|đời|tình|thể)\b)[a-zà-ỹ]+\b"
+    r"|\b(?:của việc|trong việc|thông qua việc|nhằm mục đích|với mục đích|mang tính chất)\b",
     re.IGNORECASE,
 )
 # Bị động kiểu Tây (formal passive). Không đếm "được" khả năng ("gõ được hai dòng")
@@ -90,6 +91,18 @@ _PASSIVE_RE = re.compile(
 )
 _LIST_LINE_RE = re.compile(r"(?m)^\s*(?:[-*+•]|\d{1,2}[.)])\s+\S")
 _BOLD_LABEL_BULLET_RE = re.compile(r"(?m)^\s*[-*+•]\s+\*\*[^*\n]{2,50}\*\*")
+_PAREN_RE = re.compile(r"\([^()\n]{4,120}\)")
+_DIALOGUE_DASH_RE = re.compile(r"(?m)^\s*—\s+")
+_ABBR_DOT_RE = re.compile(
+    r"\b(?:TP|TS|PGS|GS|ThS|BS|KS|Mr|Mrs|Ms|Dr|Prof|St|No|Fig|vd)\.",
+    re.IGNORECASE,
+)
+_VV_ABBR_RE = re.compile(r"\bv\.v\.", re.IGNORECASE)
+_DECIMAL_DOT_RE = re.compile(r"(?<=\d)\.(?=\d)")
+_SENT_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+_SENT_PREFIX_RE = re.compile(r"^(?:[-*+•>]\s+|\d{1,2}[.)]\s+)+")
+_PARA_SPLIT_RE = re.compile(r"\n\s*\n+")
+_HEADING_ONLY_RE = re.compile(r"#{1,6}\s+[^\n]+")
 
 
 def _per_100(count: int, word_count: int) -> float:
@@ -147,6 +160,9 @@ class StyleMetrics:
     list_item_count: int = 0
     list_line_ratio: float = 0.0
     bold_label_bullet_count: int = 0
+    # Chỉ số tham khảo (0 điểm phạt): độ đa dạng từ vựng (Root TTR) & biến thiên độ dài đoạn (từ)
+    root_ttr: float = 0.0
+    paragraph_length_std: float = 0.0
 
 
 @dataclass
@@ -180,55 +196,75 @@ def strip_non_prose(text: str) -> str:
     return cleaned
 
 
-def split_sentences(text: str) -> list[str]:
-    """Tách câu tiếng Việt cơ bản, tránh cắt nhầm số thập phân và dấu ba chấm."""
-    text = _normalize_text(text)
-    prose = strip_non_prose(text)
-    prose = MARKDOWN_HEADING_RE.sub("", prose)
-    # Bảo vệ dấu ba chấm và số thập phân
-    protected = prose.replace("...", "<<<ELLIPSIS>>>")
-    protected = re.sub(r"(\d)\.(\d)", r"\1<<<DOT>>>\2", protected)
-    raw_chunks = re.split(r"(?<=[.!?])\s+|\n+", protected)
+def _split_sentences_from_prose(prose: str) -> list[str]:
+    """Tách câu từ văn xuôi đã chuẩn hóa và loại code/URL."""
+    cleaned = MARKDOWN_HEADING_RE.sub("", prose)
+    # Bảo vệ dấu ba chấm (ASCII & Unicode), viết tắt phổ biến và số thập phân / semver (0.2.0)
+    protected = cleaned.replace("...", "<<<ELLIPSIS>>>").replace("…", "<<<UELLIPSIS>>>")
+    protected = _VV_ABBR_RE.sub("v<<<DOT>>>v<<<DOT>>>", protected)
+    protected = _ABBR_DOT_RE.sub(lambda m: m.group(0)[:-1] + "<<<DOT>>>", protected)
+    protected = _DECIMAL_DOT_RE.sub("<<<DOT>>>", protected)
+    raw_chunks = _SENT_SPLIT_RE.split(protected)
     sentences: list[str] = []
     for chunk in raw_chunks:
-        s = chunk.replace("<<<ELLIPSIS>>>", "...").replace("<<<DOT>>>", ".").strip()
-        s = re.sub(r"^[-*•]\s+", "", s).strip()
+        s = (
+            chunk.replace("<<<ELLIPSIS>>>", "...")
+            .replace("<<<UELLIPSIS>>>", "…")
+            .replace("<<<DOT>>>", ".")
+            .strip()
+        )
+        s = _SENT_PREFIX_RE.sub("", s).strip()
         if len(WORD_RE.findall(s)) >= 2:
             sentences.append(s)
     return sentences
+
+
+def split_sentences(text: str) -> list[str]:
+    """Tách câu tiếng Việt cơ bản, tránh cắt nhầm số thập phân, semver, viết tắt và dấu ba chấm."""
+    text = _normalize_text(text)
+    prose = strip_non_prose(text)
+    return _split_sentences_from_prose(prose)
 
 
 def split_paragraphs(text: str) -> list[str]:
     """Tách đoạn văn bỏ qua code block và tiêu đề thuần."""
     text = _normalize_text(text)
     prose = CODE_BLOCK_RE.sub("", text)
-    blocks = [b.strip() for b in re.split(r"\n\s*\n+", prose) if b.strip()]
-    paragraphs = [b for b in blocks if not re.fullmatch(r"#{1,6}\s+[^\n]+", b)]
+    blocks = [b.strip() for b in _PARA_SPLIT_RE.split(prose) if b.strip()]
+    paragraphs = [b for b in blocks if not _HEADING_ONLY_RE.fullmatch(b)]
     return paragraphs
 
 
-def _line_number_at(text: str, index: int) -> int:
+def _newline_offsets(text: str) -> list[int]:
+    """Vị trí mọi ký tự xuống dòng để tra cứu số dòng trong O(log L)."""
+    return [idx for idx, ch in enumerate(text) if ch == "\n"]
+
+
+def _line_number_at(text: str, index: int, offsets: list[int] | None = None) -> int:
+    if offsets is not None:
+        return bisect_right(offsets, index - 1) + 1
     return text.count("\n", 0, index) + 1
 
 
 def _mask_code_blocks_preserving_lines(text: str) -> str:
-    """Thay nội dung code block và inline code bằng khoảng trắng nhưng giữ nguyên số dòng."""
+    """Thay nội dung code block, inline code và URL bằng khoảng trắng nhưng giữ nguyên số dòng."""
     def _repl(match: re.Match[str]) -> str:
         block = match.group(0)
         return re.sub(r"[^\n]", " ", block)
 
     masked = CODE_BLOCK_RE.sub(_repl, text)
-    return INLINE_CODE_RE.sub(_repl, masked)
+    masked = INLINE_CODE_RE.sub(_repl, masked)
+    return URL_RE.sub(_repl, masked)
 
 
-def analyze_metrics(text: str) -> StyleMetrics:
-    """Đo đạc chỉ số stylometric của văn bản tiếng Việt."""
+def _analyze_metrics_internal(text: str) -> tuple[StyleMetrics, list[str]]:
+    """Đo đạc chỉ số stylometric và trả kèm danh sách câu đã tách để tái sử dụng."""
     text = _normalize_text(text)
     prose = strip_non_prose(text)
     words = WORD_RE.findall(prose)
     word_count = len(words)
 
-    sentences = split_sentences(text)
+    sentences = _split_sentences_from_prose(prose)
     sentence_count = len(sentences)
     sent_lengths = [len(WORD_RE.findall(s)) for s in sentences]
 
@@ -245,17 +281,25 @@ def analyze_metrics(text: str) -> StyleMetrics:
     paragraphs = split_paragraphs(text)
     paragraph_count = len(paragraphs)
     if paragraph_count > 0:
-        para_sent_counts = [max(1, len(split_sentences(p))) for p in paragraphs]
+        para_sent_counts: list[int] = []
+        para_word_counts: list[int] = []
+        for p in paragraphs:
+            p_prose = URL_RE.sub(" ", INLINE_CODE_RE.sub(" ", p))
+            para_sent_counts.append(max(1, len(_split_sentences_from_prose(p_prose))))
+            para_word_counts.append(len(WORD_RE.findall(p_prose)))
         avg_para_sent = sum(para_sent_counts) / paragraph_count
+        avg_para_words = sum(para_word_counts) / paragraph_count
+        para_word_var = sum((n - avg_para_words) ** 2 for n in para_word_counts) / paragraph_count
+        para_length_std = math.sqrt(para_word_var)
     else:
         avg_para_sent = 0.0
+        para_length_std = 0.0
 
     lower_prose = prose.lower()
+    root_ttr = round(len({w.lower() for w in words}) / math.sqrt(word_count), 2) if word_count > 0 else 0.0
 
-    # Đếm tiểu từ tình thái
-    particle_count = 0
-    for p in VIETNAMESE_PARTICLES:
-        particle_count += len(re.findall(rf"\b{re.escape(p)}\b", lower_prose))
+    # Đếm tiểu từ tình thái (1 regex dài-trước-ngắn-sau để không đếm trùng "hẳn là" và "hẳn")
+    particle_count = len(PARTICLES_RE.findall(lower_prose))
 
     particles_per_100 = (particle_count / word_count * 100) if word_count > 0 else 0.0
     if particles_per_100 < 0.4:
@@ -271,7 +315,7 @@ def analyze_metrics(text: str) -> StyleMetrics:
     ascii_words = [
         w.lower()
         for w in ASCII_ENGLISH_WORD_RE.findall(prose)
-        if not VIETNAMESE_DIACRITIC_RE.search(w) and not _is_likely_vietnamese_ascii(w.lower())
+        if not _is_likely_vietnamese_ascii(w.lower())
     ]
     cs_ratio = (len(ascii_words) / word_count) if word_count > 0 else 0.0
     if cs_ratio < 0.008:
@@ -285,18 +329,18 @@ def analyze_metrics(text: str) -> StyleMetrics:
 
     # Đại từ nhân xưng
     self_counts = {
-        label: len(re.findall(pat, lower_prose))
-        for label, pat in SELF_PRONOUN_GROUPS.items()
+        label: len(pat.findall(lower_prose))
+        for label, pat in COMPILED_SELF_PRONOUN_GROUPS.items()
     }
     self_counts = {k: v for k, v in self_counts.items() if v > 0}
-    dominant_self = max(self_counts, key=self_counts.get) if self_counts else "không rõ"
+    dominant_self = max(self_counts, key=lambda k: self_counts[k]) if self_counts else "không rõ"
 
     reader_counts = {
-        label: len(re.findall(pat, lower_prose))
-        for label, pat in READER_PRONOUN_GROUPS.items()
+        label: len(pat.findall(lower_prose))
+        for label, pat in COMPILED_READER_PRONOUN_GROUPS.items()
     }
     reader_counts = {k: v for k, v in reader_counts.items() if v > 0}
-    dominant_reader = max(reader_counts, key=reader_counts.get) if reader_counts else "không rõ"
+    dominant_reader = max(reader_counts, key=lambda k: reader_counts[k]) if reader_counts else "không rõ"
 
     # Tín hiệu văn dịch / văn máy
     nominalization_count = len(_NOMINALIZATION_RE.findall(prose))
@@ -306,7 +350,10 @@ def analyze_metrics(text: str) -> StyleMetrics:
     non_empty_lines = [line for line in prose.splitlines() if line.strip()]
     list_line_ratio = round(list_item_count / len(non_empty_lines), 2) if non_empty_lines else 0.0
 
-    return StyleMetrics(
+    # Miễn gạch ngang đầu dòng hội thoại tiếng Việt ("— Anh đi đâu đấy?") khỏi em_dash_count
+    non_dialogue_prose = _DIALOGUE_DASH_RE.sub("", prose)
+
+    metrics = StyleMetrics(
         word_count=word_count,
         sentence_count=sentence_count,
         paragraph_count=paragraph_count,
@@ -314,11 +361,11 @@ def analyze_metrics(text: str) -> StyleMetrics:
         sentence_length_std=round(std_sent, 1),
         short_sentence_ratio=round(short_ratio, 2),
         avg_paragraph_sentences=round(avg_para_sent, 1),
-        em_dash_count=prose.count("—"),
-        ellipsis_count=prose.count("..."),
+        em_dash_count=non_dialogue_prose.count("—"),
+        ellipsis_count=prose.count("...") + prose.count("…"),
         exclamation_count=prose.count("!"),
         question_count=prose.count("?"),
-        parenthetical_count=len(re.findall(r"\([^()\n]{4,120}\)", prose)),
+        parenthetical_count=len(_PAREN_RE.findall(prose)),
         particle_count=particle_count,
         particle_density=particle_density,
         code_switching_ratio=round(cs_ratio, 3),
@@ -334,7 +381,16 @@ def analyze_metrics(text: str) -> StyleMetrics:
         list_item_count=list_item_count,
         list_line_ratio=list_line_ratio,
         bold_label_bullet_count=bold_label_bullet_count,
+        root_ttr=root_ttr,
+        paragraph_length_std=round(para_length_std, 1),
     )
+    return metrics, sentences
+
+
+def analyze_metrics(text: str) -> StyleMetrics:
+    """Đo đạc chỉ số stylometric của văn bản tiếng Việt."""
+    metrics, _ = _analyze_metrics_internal(text)
+    return metrics
 
 
 _QUOTE_RE = re.compile(r"[“”\"«»]")
@@ -355,9 +411,9 @@ def _compress_score(raw_points: int) -> int:
     )
 
 
-# Số đếm viết bằng chữ cũng là chi tiết cụ thể ("nửa tiếng", "ba dòng", "hai lần").
+# Số đếm viết bằng chữ cũng là chi tiết cụ thể ("nửa tiếng", "ba dòng", "năm ngày").
 _WORD_NUMBER_RE = re.compile(
-    r"\b(?:một|hai|ba|bốn|sáu|bảy|tám|chín|mười|vài|dăm|mấy|nửa)\s+"
+    r"\b(?:một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|vài|dăm|mấy|nửa)\s+"
     r"(?:lần|ngày|tuần|tháng|năm|tiếng|phút|giờ|dòng|trang|người|cách|bài|chữ|km|cân)\b"
 )
 
@@ -371,14 +427,25 @@ _FIRST_PERSON_EXPERIENCE_RE = re.compile(
 
 # Số thứ tự cũng là chi tiết cụ thể ("cách thứ ba", "lần thứ hai").
 _ORDINAL_RE = re.compile(r"\bthứ\s+(?:nhất|hai|ba|tư|năm|sáu|bảy|tám|chín|mười)\b")
+_CLAUSE_BREAK_CHARS = frozenset(":;!?\"“‘([—–")
 
 
 def _has_mid_sentence_proper_noun(sentence: str) -> bool:
-    """Có từ viết hoa ở giữa câu (tên người, nơi chốn, sản phẩm) hay không."""
-    words = WORD_RE.findall(sentence)
-    for prev, word in zip(words, words[1:]):
-        if word[:1].isupper() and not word.isupper() or (len(word) >= 2 and word.isupper() and word.isalpha()):
-            return True
+    """Có từ viết hoa ở giữa câu (tên người, nơi chốn, sản phẩm) hay không.
+
+    Bỏ qua từ đầu câu và từ ngay sau dấu mở mệnh đề/trích dẫn (: " — () để tránh chấm nhầm.
+    """
+    prev_end = 0
+    for idx, match in enumerate(WORD_RE.finditer(sentence)):
+        word = match.group(0)
+        if idx > 0:
+            gap = sentence[prev_end : match.start()]
+            if not any(ch in _CLAUSE_BREAK_CHARS for ch in gap):
+                if (word[:1].isupper() and not word.isupper()) or (
+                    len(word) >= 2 and word.isupper() and word.isalpha()
+                ):
+                    return True
+        prev_end = match.end()
     return False
 
 
@@ -390,12 +457,12 @@ def _is_concrete_sentence(sentence: str) -> bool:
         return True
     if _ORDINAL_RE.search(lower):
         return True
-    if any(marker in lower for marker in CONCRETE_TIME_MARKERS):
+    if COMPILED_CONCRETE_TIME_RE.search(lower):
         return True
     if _has_mid_sentence_proper_noun(sentence):
         return True
     # Chỉ có đại từ ngôi thứ nhất là chưa đủ: cần thêm dấu hiệu trải nghiệm thật.
-    return bool(re.search(FIRST_PERSON_RE, lower) and _FIRST_PERSON_EXPERIENCE_RE.search(lower))
+    return bool(COMPILED_FIRST_PERSON_RE.search(lower) and _FIRST_PERSON_EXPERIENCE_RE.search(lower))
 
 
 def _emptiness_signals(sentences: list[str]) -> dict[str, Any]:
@@ -404,16 +471,14 @@ def _emptiness_signals(sentences: list[str]) -> dict[str, Any]:
         return {"concrete": 0.0, "advice": 0.0, "connectors": 0, "top_opener": "", "top_opener_count": 0}
     lowers = [s.lower().lstrip("\"“'([ ") for s in sentences]
     concrete = sum(1 for s in sentences if _is_concrete_sentence(s)) / n
-    advice = sum(1 for s in lowers if re.search(ADVICE_MARKER_RE, s)) / n
-    connectors = sum(
-        1 for s in lowers if any(re.match(rf"{re.escape(c)}\b", s) for c in GENERIC_CONNECTOR_OPENERS)
-    )
+    advice = sum(1 for s in lowers if COMPILED_ADVICE_MARKER_RE.search(s)) / n
+    connectors = sum(1 for s in lowers if CONNECTOR_OPENER_RE.match(s))
     openers: dict[str, int] = {}
     for s in lowers:
         first_two = " ".join(WORD_RE.findall(s)[:2])
         if first_two:
             openers[first_two] = openers.get(first_two, 0) + 1
-    top = max(openers, key=openers.get) if openers else ""
+    top = max(openers, key=lambda k: openers[k]) if openers else ""
     return {
         "concrete": round(concrete, 2),
         "advice": round(advice, 2),
@@ -427,6 +492,7 @@ def lint_text(text: str) -> LintReport:
     """Chạy toàn bộ bộ quy tắc AI-slop + phân tích nhịp điệu trên văn bản tiếng Việt."""
     text = _normalize_text(text)
     masked = _mask_code_blocks_preserving_lines(text)
+    line_offsets = _newline_offsets(text)
     findings: list[LintFinding] = []
     raw_points = 0
     category_points: dict[str, int] = defaultdict(int)
@@ -437,14 +503,14 @@ def lint_text(text: str) -> LintReport:
         raw_points += points
         category_points[category] += points
 
-    for rule in RULES:
-        for match in re.finditer(rule.pattern, masked, flags=re.IGNORECASE):
+    for rule, compiled in COMPILED_RULES:
+        for match in compiled.finditer(masked):
             findings.append(
                 LintFinding(
                     rule_id=rule.id,
                     category=rule.category,
                     severity=rule.severity,
-                    line=_line_number_at(text, match.start()),
+                    line=_line_number_at(text, match.start(), line_offsets),
                     matched_text=match.group(0).strip(),
                     message=rule.message,
                     suggestion=rule.suggestion,
@@ -454,10 +520,9 @@ def lint_text(text: str) -> LintReport:
             if match_counts[rule.id] <= MAX_MATCHES_PER_RULE:
                 _add(rule.weight, rule.category)
 
-    metrics = analyze_metrics(text)
+    metrics, sentences = _analyze_metrics_internal(text)
     rhythm_notes: list[str] = []
 
-    sentences = split_sentences(text)
     signals = _emptiness_signals(sentences)
     metrics.concrete_sentence_ratio = signals["concrete"]
     metrics.advice_sentence_ratio = signals["advice"]
@@ -492,12 +557,15 @@ def lint_text(text: str) -> LintReport:
                 f"{metrics.top_opener_count} câu cùng mở đầu bằng \"{metrics.top_opener}…\". Nên đổi cách vào câu."
             )
 
-    # Kiểm tra nhịp điệu phẳng lì (Low Burstiness) trên văn bản đủ dài
-    if metrics.sentence_count >= 5:
-        if metrics.sentence_length_std < 3.5:
+    # Kiểm tra nhịp điệu phẳng lì (Low Burstiness) — chuẩn hóa theo CV = std / avg
+    # để không phạt oan hội thoại ngắn có nhịp biến thiên (vd avg 8, std 3.2 -> CV 0.40),
+    # trong khi vẫn bắt câu đều tăm tắp (CV < 0.22) hoặc câu dài thiếu biến thiên (avg >= 12, std < 3.5).
+    if metrics.sentence_count >= 5 and metrics.avg_sentence_words > 0:
+        cv = metrics.sentence_length_std / metrics.avg_sentence_words
+        if cv < 0.22 or (metrics.avg_sentence_words >= 12.0 and metrics.sentence_length_std < 3.5):
             _add(8)
             rhythm_notes.append(
-                f"Nhịp câu hơi phẳng (độ lệch chuẩn {metrics.sentence_length_std} từ). "
+                f"Nhịp câu hơi phẳng (độ lệch chuẩn {metrics.sentence_length_std} từ, CV {cv:.2f}). "
                 "Nên xen kẽ câu ngắn 5–9 từ với câu dài hơn để tạo nhịp thở."
             )
         if metrics.short_sentence_ratio < 0.1 and metrics.avg_sentence_words > 18:
@@ -506,9 +574,11 @@ def lint_text(text: str) -> LintReport:
                 f"Câu trung bình khá dài ({metrics.avg_sentence_words} từ) và gần như không có câu ngắn dứt khoát."
             )
 
-    # Kiểm tra lạm dụng dấu gạch ngang dài
-    if metrics.word_count >= 80 and metrics.em_dash_count >= 3:
-        _add(min(10, metrics.em_dash_count * 2))
+    # Kiểm tra lạm dụng dấu gạch ngang dài (trừ số dấu đã bị fmt-emdash-overuse tính điểm để tránh phạt kép)
+    already_counted_dashes = 2 * min(match_counts["fmt-emdash-overuse"], MAX_MATCHES_PER_RULE)
+    remaining_em_dashes = metrics.em_dash_count - already_counted_dashes
+    if metrics.word_count >= 80 and remaining_em_dashes >= 3:
+        _add(min(10, remaining_em_dashes * 2), "formatting")
         rhythm_notes.append(
             f"Dùng nhiều dấu gạch ngang dài '—' ({metrics.em_dash_count} lần) — dấu hiệu quen thuộc của ChatGPT."
         )
@@ -542,7 +612,12 @@ def lint_text(text: str) -> LintReport:
                 f"Câu bị động dày ({metrics.passive_count} cụm 'được/bị + động từ'). "
                 "Nói rõ ai làm, thay vì 'được thực hiện'."
             )
-        if metrics.list_line_ratio >= 0.4 and metrics.bold_label_bullet_count >= 3:
+        # Chỉ cộng thêm phạt mật độ danh sách khi chưa bị fmt-bold-leadin-bullet phạt đủ 2 lần
+        if (
+            metrics.list_line_ratio >= 0.4
+            and metrics.bold_label_bullet_count >= 3
+            and match_counts["fmt-bold-leadin-bullet"] < MAX_MATCHES_PER_RULE
+        ):
             _add(4, "formatting")
             rhythm_notes.append(
                 f"{metrics.bold_label_bullet_count} gạch đầu dòng in đậm nhãn kiểu danh sách mẫu của AI. "
@@ -584,7 +659,7 @@ def format_lint_report(report: LintReport) -> str:
     """Định dạng báo cáo kiểm định dễ đọc cho terminal."""
     lines: list[str] = []
     lines.append("=" * 64)
-    lines.append(f"THỔI HỒN VĂN — BÁO CÁO KIỂM ĐỊNH AI-SLOP")
+    lines.append("THỔI HỒN VĂN — BÁO CÁO KIỂM ĐỊNH AI-SLOP")
     lines.append("=" * 64)
     lines.append(f"Điểm AI-Slop : {report.ai_slop_score}/100 ({report.verdict})")
     if report.raw_points and report.raw_points != report.ai_slop_score:

@@ -16,9 +16,11 @@ NUMBER_UNIT_RE = re.compile(
     r"(?<![A-Za-zÀ-ỹ0-9])"
     r"[-+]?\$?"
     r"(?:\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)"
-    r"(?:\s*%|(?:\s*(?:triệu|tr|tỷ|tỉ|nghìn|ngàn|k|m|b|ms|s|gb|mb|kb|usd|vnd|đ|đồng|giờ|phút|ngày|tháng|năm)\b))?",
+    r"(?:\s*[%$]|(?:\s*(?:triệu|trđ|tr|tỷ|tỉ|nghìn|ngàn|k|m|b|ms|giây|s|tb|gb|mb|kb|usd|vnd|đồng|đ|giờ|h|phút|min|p|ngày|tuần|tháng|năm|km|cm|mm|kg)\b))?",
     flags=re.IGNORECASE,
 )
+_RANGE_DASH_RE = re.compile(r"(?<=\d)\s*[-–]\s*(?=\d)")
+_MARKDOWN_EMPHASIS_RE = re.compile(r"(\*\*|__|\*|_)(?=\S)(.+?)(?<=\S)\1")
 
 # Các phân số / tỷ lệ phổ biến dễ bị nhầm với ngày/tháng dạng D/M
 COMMON_FRACTIONS: set[str] = {
@@ -79,6 +81,8 @@ def _normalize_date_token(raw: str) -> str | None:
     if len(parts) == 3:
         d, m, y = int(parts[0]), int(parts[1]), int(parts[2])
         if 1 <= d <= 31 and 1 <= m <= 12:
+            if len(parts[2]) == 4:
+                return f"{y:04d}-{m:02d}-{d:02d}"
             return f"{d}/{m}/{y}"
         return None
 
@@ -112,6 +116,7 @@ def _extract_dates_and_mask(text: str) -> tuple[set[str], str]:
 def _normalize_number(token: str) -> str:
     norm = re.sub(r"\s+", " ", token.strip().lower())
     norm = re.sub(r"\s*%", "%", norm)
+    norm = re.sub(r"\s*\$", "$", norm)
     return norm
 
 
@@ -125,26 +130,48 @@ _UNIT_MULTIPLIERS: dict[str, int] = {
     "ngàn": 10**3,
     "k": 10**3,
 }
+# Hệ số m/b chỉ quy đổi thành triệu/tỷ khi đi kèm tiền tệ ($5m, 5m usd, 5b vnd)
+# để không nhầm "5m" (5 mét) thành 5.000.000.
+_CURRENCY_SCALE_MULTIPLIERS: dict[str, int] = {
+    "m": 10**6,
+    "b": 10**9,
+}
 # Đơn vị đồng nghĩa, gộp về một nhãn chung để không báo oan khi đổi cách viết.
 _UNIT_ALIASES: dict[str, str] = {
     "đ": "vnd",
     "đồng": "vnd",
     "vnd": "vnd",
+    "$": "usd",
     "usd": "usd",
+    "giây": "s",
+    "s": "s",
+    "p": "phút",
+    "min": "phút",
+    "phút": "phút",
+    "h": "giờ",
+    "giờ": "giờ",
 }
 _NUMBER_PIECES_RE = re.compile(r"(?P<sign>[-+]?)(?P<currency>\$?)(?P<core>\d[\d.,]*)(?P<unit>.*)")
 
-# Sau "triệu/tỷ/nghìn" thường còn đơn vị tiền đi kèm ("1,5 triệu đồng").
+# Sau "triệu/tỷ/nghìn/m/b" thường còn đơn vị tiền đi kèm ("1,5 triệu đồng", "5m usd").
 # Chỉ gắn các đơn vị mà NUMBER_UNIT_RE cũng nhận, để hai kiểu viết ra cùng một khóa.
-_TRAILING_UNIT_RE = re.compile(r"\s*(đồng|vnd|đ|usd)\b", re.IGNORECASE)
+_TRAILING_UNIT_RE = re.compile(r"\s*(đồng|vnd|đ|usd|\$)(?:\b|(?=\s|$|[.,;:!?)]))", re.IGNORECASE)
 
 
-def _split_unit(unit: str) -> tuple[int, str]:
+def _split_unit(unit: str, has_currency_prefix: bool = False) -> tuple[int, str]:
     """Tách đơn vị thành (hệ số quy đổi, nhãn đơn vị còn lại)."""
+    if unit == "trđ":
+        return 10**6, "vnd"
     for name in sorted(_UNIT_MULTIPLIERS, key=len, reverse=True):
         if unit.startswith(name):
             rest = unit[len(name) :]
             return _UNIT_MULTIPLIERS[name], _UNIT_ALIASES.get(rest, rest)
+    for name, mult in _CURRENCY_SCALE_MULTIPLIERS.items():
+        if unit.startswith(name):
+            rest = unit[len(name) :]
+            rest_alias = _UNIT_ALIASES.get(rest, rest)
+            if has_currency_prefix or rest_alias in ("usd", "vnd"):
+                return mult, rest_alias
     return 1, _UNIT_ALIASES.get(unit, unit)
 
 
@@ -196,22 +223,25 @@ def _canonical_number(token: str) -> str:
         return compact
     if match.group("sign") == "-":
         value = -value
-    multiplier, unit = _split_unit(match.group("unit"))
+    has_currency = bool(match.group("currency"))
+    multiplier, unit = _split_unit(match.group("unit"), has_currency_prefix=has_currency)
     value *= multiplier
-    if match.group("currency"):
+    if has_currency:
         unit = "usd" if not unit or unit == "usd" else f"usd{unit}"
     return f"{_format_decimal(value)}|{unit}"
 
 
 def _extract_numbers(text_without_dates: str) -> dict[str, str]:
     """Trả về {khóa chuẩn hóa: cách viết gốc} để so sánh mà vẫn báo cáo dễ đọc."""
-    # Bỏ URL trước khi trích xuất số đứng độc lập
+    # Bỏ URL và tách dấu gạch nối khoảng số ("5 - 10 ngày") để không hiểu nhầm thành số âm (-10)
     cleaned = URL_RE.sub(" ", text_without_dates)
+    cleaned = _RANGE_DASH_RE.sub(" đến ", cleaned)
     numbers: dict[str, str] = {}
     for match in NUMBER_UNIT_RE.finditer(cleaned):
         token = match.group(0)
         pieces = _NUMBER_PIECES_RE.fullmatch(re.sub(r"\s+", "", token.lower()))
-        if pieces and _UNIT_MULTIPLIERS.get(pieces.group("unit")):
+        unit_part = pieces.group("unit") if pieces else ""
+        if pieces and (unit_part in _UNIT_MULTIPLIERS or unit_part in _CURRENCY_SCALE_MULTIPLIERS):
             trailing = _TRAILING_UNIT_RE.match(cleaned, match.end())
             if trailing:
                 token = f"{token} {trailing.group(1)}"
@@ -225,9 +255,9 @@ PLACEHOLDER_RE = re.compile(r"\[(?:Thêm|Them|TODO)[^\]]*\]", re.IGNORECASE)
 _NAME_WORD_RE = re.compile(r"[A-Za-zÀ-ỹ0-9]+(?:[-'.][A-Za-zÀ-ỹ0-9]+)*")
 
 
-# --- Cảnh báo mềm: đổi cấu trúc / đổi mức độ khẳng định ---
-_NEGATION_RE = re.compile(r"\b(?:không|chưa|chẳng|chả|đừng)\b", re.IGNORECASE)
-# Thành ngữ có "không" nhưng không phải phủ định nghĩa; bỏ qua để không báo oan.
+# --- Cảnh báo mềm: đổi cấu trúc / đổi mức độ khẳng định / đảo cực phủ định ---
+_NEGATION_RE = re.compile(r"\b(?:không|chưa|chẳng|chả|đừng|chớ)\b", re.IGNORECASE)
+# Thành ngữ / câu hỏi tu từ có "không" nhưng không phải phủ định dữ kiện; bỏ qua để không báo oan.
 _NEGATION_IDIOMS: tuple[str, ...] = (
     "không thể phủ nhận",
     "không thể chối cãi",
@@ -235,6 +265,13 @@ _NEGATION_IDIOMS: tuple[str, ...] = (
     "không chỉ",
     "không những",
     "không kém",
+    "không sao",
+    "không có gì",
+    "không ít",
+    "đúng không",
+    "phải không",
+    "hay không",
+    "nếu không thì",
 )
 _HEDGE_RE = re.compile(
     r"\b(?:có thể|có lẽ|có khả năng|ước tính|ước chừng|khoảng chừng|khoảng|chừng|"
@@ -247,6 +284,7 @@ _CERTAINTY_RE = re.compile(
 )
 _LIST_ITEM_RE = re.compile(r"(?m)^\s*(?:[-*+•]|\d{1,2}[.)])\s+\S")
 _HEADING_RE = re.compile(r"(?m)^#{1,6}\s+\S")
+_SIMPLE_SENT_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 
 
 def _count_markers(text: str, pattern: re.Pattern[str], ignore: tuple[str, ...] = ()) -> int:
@@ -254,6 +292,60 @@ def _count_markers(text: str, pattern: re.Pattern[str], ignore: tuple[str, ...] 
     for phrase in ignore:
         lowered = lowered.replace(phrase, " ")
     return len(pattern.findall(lowered))
+
+
+def _sentence_anchors(sentence: str) -> dict[str, str]:
+    """Trích các neo dữ kiện (số chuẩn hóa, tên riêng, inline code) trong một câu."""
+    anchors: dict[str, str] = {}
+    for m in INLINE_CODE_RE.finditer(sentence):
+        tok = m.group(1).strip()
+        if tok:
+            anchors.setdefault(f"code:{tok}", f"`{tok}`")
+    prose = URL_RE.sub(" ", INLINE_CODE_RE.sub(" ", sentence))
+    _, no_dates = _extract_dates_and_mask(prose)
+    for key, display in _extract_numbers(no_dates).items():
+        anchors.setdefault(f"num:{key}", display)
+    for name in _extract_names(prose):
+        anchors.setdefault(f"name:{name.lower()}", name)
+    return anchors
+
+
+def _detect_anchor_polarity_flips(orig_prose: str, new_prose: str) -> list[str]:
+    """Phát hiện đảo cực phủ định/khẳng định ở cấp câu dựa trên neo dữ kiện duy nhất.
+
+    Bắt được cả trường hợp đảo ngược bù trừ giữa 2 câu (tổng số từ phủ định toàn bài không đổi).
+    """
+    orig_sents = [s.strip() for s in _SIMPLE_SENT_SPLIT_RE.split(orig_prose) if s.strip()]
+    new_sents = [s.strip() for s in _SIMPLE_SENT_SPLIT_RE.split(new_prose) if s.strip()]
+
+    def _index_anchors(sents: list[str]) -> tuple[dict[str, list[bool]], dict[str, str]]:
+        anchor_pols: dict[str, list[bool]] = {}
+        anchor_labels: dict[str, str] = {}
+        for sent in sents:
+            has_neg = _count_markers(sent, _NEGATION_RE, _NEGATION_IDIOMS) > 0
+            for key, label in _sentence_anchors(sent).items():
+                anchor_pols.setdefault(key, []).append(has_neg)
+                anchor_labels.setdefault(key, label)
+        return anchor_pols, anchor_labels
+
+    orig_pols, orig_labels = _index_anchors(orig_sents)
+    new_pols, _ = _index_anchors(new_sents)
+
+    flipped_labels: list[str] = []
+    for key, o_list in orig_pols.items():
+        n_list = new_pols.get(key)
+        if n_list is None or len(o_list) != 1 or len(n_list) != 1:
+            continue
+        if o_list[0] != n_list[0]:
+            flipped_labels.append(orig_labels[key])
+
+    if not flipped_labels:
+        return []
+    sample = ", ".join(sorted(set(flipped_labels))[:5])
+    return [
+        f"Nghi đảo nghĩa phủ định/khẳng định ở câu chứa dữ kiện: {sample}. "
+        "Kiểm tra lại câu gốc xem ý phủ định có bị đảo chiều không."
+    ]
 
 
 def _collect_warnings(original: str, rewritten: str) -> list[str]:
@@ -268,6 +360,12 @@ def _collect_warnings(original: str, rewritten: str) -> list[str]:
         warnings.append(
             f"Số chỗ phủ định giảm ({orig_neg} -> {new_neg}). Kiểm tra xem có vô tình đảo nghĩa câu gốc không."
         )
+    elif new_neg > orig_neg:
+        warnings.append(
+            f"Số chỗ phủ định tăng ({orig_neg} -> {new_neg}). Kiểm tra xem có vô tình đảo câu khẳng định thành phủ định không."
+        )
+
+    warnings.extend(_detect_anchor_polarity_flips(orig_prose, new_prose))
 
     orig_hedge = _count_markers(orig_prose, _HEDGE_RE)
     new_hedge = _count_markers(new_prose, _HEDGE_RE)
@@ -278,6 +376,15 @@ def _collect_warnings(original: str, rewritten: str) -> list[str]:
             f"Mức độ khẳng định bị đẩy lên: bản gốc có {orig_hedge} chỗ rào đón "
             f"(\"có thể\", \"khoảng\"...), bản mới còn {new_hedge} và thêm {new_certain - orig_certain} "
             "chỗ khẳng định tuyệt đối. Giữ đúng độ chắc chắn của bản gốc."
+        )
+    elif orig_hedge >= 2 and new_hedge == 0:
+        warnings.append(
+            f"Mất toàn bộ từ rào đón ({orig_hedge} -> 0). Kiểm tra xem câu mới có khẳng định quá chắc so với bản gốc không."
+        )
+    elif new_certain > orig_certain:
+        warnings.append(
+            f"Thêm {new_certain - orig_certain} từ khẳng định tuyệt đối (\"chắc chắn\", \"hoàn toàn\", \"100%\"...). "
+            "Giữ đúng mức độ chắc chắn của bản gốc."
         )
 
     orig_items = len(_LIST_ITEM_RE.findall(orig_prose))
@@ -302,13 +409,14 @@ def _collect_warnings(original: str, rewritten: str) -> list[str]:
 def _extract_names(text: str) -> set[str]:
     """Trích tên riêng: chuỗi từ viết hoa nằm giữa câu (không tính từ đầu câu vốn luôn viết hoa).
 
-    Duyệt một lượt, giữ trạng thái ký tự có nghĩa cuối cùng thay vì cắt tiền tố
-    của cả văn bản cho từng từ (bản cũ là O(n²), 30 KB mất hơn 1 giây).
+    Gỡ dấu nhấn mạnh Markdown (**Python**, *React*) trước khi quét để không bỏ sót tên riêng in đậm,
+    và duyệt một lượt O(n).
     """
     cleaned = FENCED_CODE_RE.sub(" ", text)
     cleaned = INLINE_CODE_RE.sub(" ", cleaned)
     cleaned = URL_RE.sub(" ", cleaned)
     cleaned = PLACEHOLDER_RE.sub(". ", cleaned)
+    cleaned = _MARKDOWN_EMPHASIS_RE.sub(r"\2", cleaned)
     names: set[str] = set()
     current: list[str] = []
     prev_end = 0
@@ -322,7 +430,7 @@ def _extract_names(text: str) -> set[str]:
         at_sentence_start = (
             last_significant == ""
             or last_significant in ".!?:;\n…"
-            or last_significant in "-*#>\"“([|"
+            or last_significant in "-#>\"“([|"
         )
         is_cap = word[:1].isupper()
         joins_previous = bool(current) and gap in (" ", "")
@@ -339,6 +447,18 @@ def _extract_names(text: str) -> set[str]:
     return {n for n in names if len(n) >= 2}
 
 
+def _contains_whole_name(name_lower: str, text_lower: str) -> bool:
+    """Kiểm tra tên riêng xuất hiện nguyên từ (tránh 'An' khớp nhầm vào 'an toàn')."""
+    return bool(re.search(rf"(?<![A-Za-zÀ-ỹ0-9]){re.escape(name_lower)}(?![A-Za-zÀ-ỹ0-9])", text_lower))
+
+
+def _strip_code_and_urls(text: str) -> str:
+    """Loại bỏ code block, inline code và URL để tách sạch dữ kiện văn xuôi."""
+    cleaned = FENCED_CODE_RE.sub(" ", text)
+    cleaned = INLINE_CODE_RE.sub(" ", cleaned)
+    return URL_RE.sub(" ", cleaned)
+
+
 def check_facts(original: str, rewritten: str) -> FactCheckResult:
     """So sánh các thực thể quan trọng giữa bản gốc và bản viết lại."""
     orig_norm = _normalize_text(original)
@@ -348,13 +468,17 @@ def check_facts(original: str, rewritten: str) -> FactCheckResult:
     new_urls = _extract_urls(new_norm)
     missing_urls = sorted(orig_urls - new_urls)
 
-    orig_dates, orig_no_dates = _extract_dates_and_mask(orig_norm)
-    new_dates, new_no_dates = _extract_dates_and_mask(new_norm)
-    missing_dates = sorted(orig_dates - new_dates)
-
     orig_code = _extract_code_tokens(orig_norm)
     new_code = _extract_code_tokens(new_norm)
     missing_code = sorted(orig_code - new_code)
+
+    # Mask code & URL trước khi trích xuất ngày tháng và số liệu văn xuôi
+    orig_prose = _strip_code_and_urls(orig_norm)
+    new_prose = _strip_code_and_urls(new_norm)
+
+    orig_dates, orig_no_dates = _extract_dates_and_mask(orig_prose)
+    new_dates, new_no_dates = _extract_dates_and_mask(new_prose)
+    missing_dates = sorted(orig_dates - new_dates)
 
     orig_nums = _extract_numbers(orig_no_dates)
     new_nums = _extract_numbers(new_no_dates)
@@ -363,8 +487,8 @@ def check_facts(original: str, rewritten: str) -> FactCheckResult:
 
     new_lower = new_norm.lower()
     orig_lower = orig_norm.lower()
-    missing_names = sorted(n for n in _extract_names(orig_norm) if n.lower() not in new_lower)
-    added_names = sorted(n for n in _extract_names(new_norm) if n.lower() not in orig_lower)
+    missing_names = sorted(n for n in _extract_names(orig_norm) if not _contains_whole_name(n.lower(), new_lower))
+    added_names = sorted(n for n in _extract_names(new_norm) if not _contains_whole_name(n.lower(), orig_lower))
 
     # Số liệu mới xuất hiện cũng tính là trượt: đó là dấu hiệu bịa dữ kiện điển hình khi "thổi hồn".
     passed = not (missing_urls or missing_dates or missing_code or missing_numbers or added_numbers or missing_names)

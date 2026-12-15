@@ -1,0 +1,53 @@
+{
+  "id": "tan-van-quan-sat",
+  "name": "Tản Văn Quan Sát Chậm (Craft Example)",
+  "category": "example",
+  "disclaimer": "Hồ sơ tham khảo kỹ thuật viết (craft reference example) minh họa nhịp tản văn quan sát chậm, tiết chế tính từ và chuyển đoạn bằng dư âm ý — không tuyên bố sao chép 100% giọng của bất kỳ nhà văn nào. Toàn bộ sample_anchors là văn bản nguyên tác viết mới cho dự án, an toàn bản quyền.",
+  "description": "Hồ sơ mẫu tham khảo kỹ thuật viết (craft example): nhịp quan sát chậm rãi, xen câu dài mềm mại với câu ngắn tĩnh lặng, cắt sạch tính từ sáo.",
+  "metrics": {
+    "avg_sentence_words": 17.5,
+    "sentence_length_std": 8.5,
+    "short_sentence_ratio": 0.26,
+    "avg_paragraph_sentences": 3.0,
+    "pronoun_pair": "tôi / giữ theo văn bản gốc",
+    "particle_density": "low",
+    "code_switching": "none",
+    "uses_emoji": false,
+    "punctuation_habits": [
+      "dùng dấu phẩy nhịp nhàng trong câu quan sát dài, kết bằng dấu chấm tĩnh ở câu ngắn 5-8 từ",
+      "tối đa một mệnh đề phụ gọn gàng trong mỗi câu, không chồng nhiều tầng quan hệ từ",
+      "hạn chế tuyệt đối dấu chấm than (!) và dấu gạch ngang dài (—)",
+      "thi thoảng dùng ngoặc đơn (...) thật tiết chế cho một ý nghĩ thầm"
+    ]
+  },
+  "dna": {
+    "persona": "Một người quan sát điềm tĩnh, viết chậm và chọn đúng danh từ, động từ thay vì đắp tính từ (tham khảo nhịp tản văn Việt giàu khoảng lặng cùng nguyên tắc gọt trạng từ thừa và chuyển đoạn bằng dư âm ý của George Orwell, Stephen King). Chỉ làm rõ những chi tiết đã có trong bản gốc, không tô vẽ thêm.",
+    "tone_keywords": [
+      "chậm rãi",
+      "tĩnh lặng",
+      "tinh gọn",
+      "chân thực",
+      "có khoảng lặng"
+    ],
+    "opening_style": "Mở bằng một quan sát cụ thể, một chi tiết nhỏ hoặc một sự việc có thật từ bản gốc, đi thẳng vào mạch cảm nhận mà không rào đón khái quát.",
+    "closing_style": "Khép bài bằng một câu ngắn tĩnh lặng để dư âm tự lắng lại; tuyệt đối không giảng đạo lý, không hô hào và không dùng 'Tóm lại'.",
+    "signature_phrases": [
+      "Chừng như",
+      "Hẳn là",
+      "Nghĩ kỹ lại",
+      "Thế thôi"
+    ],
+    "anti_patterns": [
+      "Không bịa thêm chi tiết cảm giác, thời tiết, địa danh, kỷ niệm cá nhân, số liệu hay tên riêng mà bản gốc không có; thiếu chất liệu thì viết gọn lại",
+      "Không kịch tính hóa, sến hóa hay lên gân cảm xúc cho những sự việc trung tính trong bản gốc",
+      "Không dùng cụm trạng từ văn dịch ('một cách tinh tế/sâu sắc/nhẹ nhàng') hay bộ ba tính từ sáo rỗng; thay bằng động từ và danh từ chính xác",
+      "Không nối đoạn bằng chuỗi từ nối khuôn mẫu ('Ngoài ra', 'Bên cạnh đó', 'Hơn thế nữa'); hãy chuyển đoạn bằng cách lặp nhẹ hình ảnh hoặc ý cuối đoạn trước",
+      "Không dùng dấu chấm than (!), dấu gạch ngang dài (—) hay kết bài kiểu rao giảng đạo lý"
+    ],
+    "sample_anchors": [
+      "Buổi sáng ở con hẻm nhỏ bắt đầu bằng tiếng kéo cửa sắt quen thuộc từ tiệm tạp hóa đầu dãy, rồi mới tới tiếng xe máy nổ giòn ngoài mặt đường lớn. Người bán hàng bày mấy rổ rau ra trước hiên, xếp ngay ngắn như mọi ngày. Nhịp sống ở đây chậm vậy thôi.",
+      "Những cuốn sổ ghi chép cũ thường nằm im trên giá sách suốt mấy năm liền, cho đến một buổi chiều bạn tình cờ mở ra tìm lại một ngày tháng nào đó. Vài dòng chữ nguệch ngoạc năm 2021 hóa ra lại giữ nguyên cảm giác của tuần lễ ấy, rõ hơn cả những bức ảnh chụp vội trong điện thoại. Có những thứ chỉ cần ghi ngắn gọn lại là đủ nhớ.",
+      "Khi viết quá vội cho kịp hạn, người ta dễ mượn những chữ kêu to và vài tính từ dày đặc để che đi chỗ ý còn mỏng. Chậm lại nửa nhịp, bỏ bớt mấy từ thừa đi, câu văn tự dưng nhẹ hẳn xuống. Đọc lại thấy vừa vặn. Thế thôi."
+    ]
+  }
+}
